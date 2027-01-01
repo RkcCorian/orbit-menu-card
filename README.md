@@ -86,6 +86,8 @@ For repeated actions use `mode: menu-open` with the same `items` format. All thr
 | `show_labels` | true | boolean |
 | `selected` | unset | initial local selection value |
 
+The configured main button name is displayed centered underneath the button. The label wraps to fit different button sizes and longer names. Buttons use Home Assistant's `--ha-card-box-shadow` theme variable when available, with a subtle built-in shadow fallback.
+
 Provide 1–12 items with unique `id` values (derived from `value` or position if omitted). Select values must be unique. If forced layouts cannot fit, an explicit error is displayed. Auto layout is recommended near screen edges.
 
 Actions: `navigate`, `url` (HTTP/HTTPS), `more-info`, `toggle`, `perform-action`, legacy `call-service`, `fire-dom-event`, and `none`. `confirmation` is supported via a browser confirmation dialog. Local navigation requires an absolute dashboard path beginning with `/`. Service failures are surfaced without changing a bound selector optimistically. No entities, credentials, or backend integrations are created.
@@ -133,3 +135,9 @@ The correct PIN is never configured in frontend YAML. Home Assistant's alarm int
 PIN shows one square cell per digit. `pin.auto_submit` defaults to true: full input submits once, pending input is locked. `pin.sound` defaults to true: short synthesized success/error tones after a user gesture (browser audio policy may suppress them). Confirmed disarmed turns the orbit green and pulses cells before closing; rejected action/timeout turns it red, shakes cells, then clears them for retry. Reduced motion disables shake/pulse. No PIN is logged or emitted.
 
 `pin.icons.locked`, `pin.icons.unlocked`, `pin.icons.unavailable` override the trigger icons. Defaults: shield-lock-outline, shield-off-outline, shield-alert-outline. Trigger tracks the authoritative alarm state.
+
+## Languages
+
+The visual editor and built-in card interface are available in English and German. The card automatically follows Home Assistant's frontend language, preferring `hass.locale.language` and falling back to `hass.language`. German (`de`, `de-DE`, `de-AT`, `de-CH`) selects German; every other language uses English. Language changes are applied immediately without reloading the page. Untranslated strings fall back to English. User-configured names, labels, entities, services and YAML values are never translated.
+
+**Deutsch:** Die Sprache des Editors und der eingebauten Oberfläche richtet sich automatisch nach der Home-Assistant-Sprache. Wähle Deutsch in den Home-Assistant-Einstellungen; der Editor und die Bedienoberfläche wechseln ohne Neuladen. Vorhandene YAML-Schlüssel bleiben unverändert. Selbst festgelegte Namen und Werte, etwa die Beschriftung „Wohnzimmer“, werden nicht übersetzt.
