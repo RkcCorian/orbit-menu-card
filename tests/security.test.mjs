@@ -1,0 +1,390 @@
+import {readFileSync} from 'node:fs';
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+
+const source = readFileSync(new URL('../orbit-menu-card.js', import.meta.url), 'utf8');
+const packageJson = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+const registry = new Map();
+
+class FakeElement {
+  constructor(tagName = '') {
+    this.tagName = tagName;
+    this.children = [];
+    this.attributes = new Map();
+    this.listeners = new Map();
+    this.dataset = {};
+    this.classes = new Set();
+    this.classList = {
+      add: (...names) => names.forEach(name => this.classes.add(name)),
+      remove: (...names) => names.forEach(name => this.classes.delete(name)),
+      contains: name => this.classes.has(name),
+      toggle: (name, force) => {
+        const enabled = force === undefined ? !this.classes.has(name) : force;
+        if (enabled) this.classes.add(name);
+        else this.classes.delete(name);
+        return enabled;
+      }
+    };
+    this.styleValues = new Map();
+    this.style = {
+      setProperty: (name, value) => this.styleValues.set(name, String(value)),
+      getPropertyValue: name => this.styleValues.get(name) || ''
+    };
+    this.htmlWrites = 0;
+    this._textContent = '';
+  }
+  set textContent(value) { this._textContent = String(value); }
+  get textContent() { return this._textContent; }
+  set innerHTML(value) { this.htmlWrites++; this._textContent = String(value); }
+  append(...nodes) { this.children.push(...nodes); }
+  replaceChildren(...nodes) { this.children = nodes; }
+  prepend(...nodes) { this.children.unshift(...nodes); }
+  setAttribute(name, value) { this.attributes.set(name, String(value)); }
+  addEventListener(name, listener) { this.listeners.set(name, listener); }
+  querySelectorAll() { return []; }
+  getBoundingClientRect() { return {x: 900, y: 500, width: 72, height: 72}; }
+  getContext() {
+    return {scale() {}, beginPath() {}, arc() {}, stroke() {}, fill() {}};
+  }
+  showModal() {}
+  close() {}
+  focus() {}
+}
+
+class FakeHTMLElement {
+  attachShadow() {
+    this.shadowRoot = new FakeElement('shadow-root');
+    return this.shadowRoot;
+  }
+  dispatchEvent(event) { this.lastEvent = event; return true; }
+  remove() {}
+}
+
+class FakeCustomEvent {
+  constructor(type, options) { this.type = type; this.detail = options.detail; }
+}
+
+function replaceGlobals(values) {
+  const previous = new Map();
+  for (const [name, value] of Object.entries(values)) {
+    previous.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
+    Object.defineProperty(globalThis, name, {configurable: true, writable: true, value});
+  }
+  return () => {
+    for (const [name, descriptor] of previous) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else delete globalThis[name];
+    }
+  };
+}
+
+const restoreImportGlobals = replaceGlobals({
+  HTMLElement: FakeHTMLElement,
+  CustomEvent: FakeCustomEvent,
+  customElements: {
+    define(name, constructor) { registry.set(name, constructor); },
+    get(name) { return registry.get(name); }
+  },
+  window: {customCards: []}
+});
+const cardModule = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
+restoreImportGlobals();
+
+const {
+  OrbitMenuCard, detectLanguage, normalizeConfig, safeUrl, translate, TRANSLATIONS
+} = cardModule;
+const OrbitOverlay = registry.get('orbit-menu-overlay');
+const OrbitEditor = registry.get('orbit-menu-card-editor');
+const withGlobals = async (values, callback) => {
+  const restore = replaceGlobals(values);
+  try { return await callback(); }
+  finally { restore(); }
+};
+const flattenNodes = (node) => [node, ...(node.children || []).flatMap(flattenNodes)];
+
+test('production resource has no direct network clients or dynamic imports', () => {
+  for (const pattern of [
+    /\bfetch\s*\(/,
+    /\bXMLHttpRequest\b/,
+    /\bsendBeacon\b/,
+    /\bEventSource\b/,
+    /\bWebSocket\b/,
+    /\bimport\s*\(/,
+    /\bdocument\.createElement\(\s*['"](?:script|link)['"]\s*\)/,
+    /@import\s+(?:url\()?['"]?https?:\/\//i
+  ]) assert.doesNotMatch(source, pattern);
+  assert.equal(packageJson.dependencies, undefined);
+  assert.equal(packageJson.devDependencies, undefined);
+});
+
+test('production resource does not persist or log browser data', () => {
+  for (const pattern of [
+    /\b(?:localStorage|sessionStorage|indexedDB)\b/,
+    /\bdocument\s*\.\s*cookie\b/,
+    /\bconsole\s*\.\s*(?:log|info|warn|error|debug|trace)\s*\(/
+  ]) assert.doesNotMatch(source, pattern);
+});
+
+test('production resource avoids dynamic code execution and HTML parsing sinks', () => {
+  for (const pattern of [
+    /\beval\s*\(/,
+    /\bnew\s+Function\s*\(/,
+    /\b(?:innerHTML|outerHTML)\s*=/,
+    /\binsertAdjacentHTML\s*\(/,
+    /\bdocument\s*\.\s*write\s*\(/
+  ]) assert.doesNotMatch(source, pattern);
+});
+
+test('URL actions allow configured HTTP(S), reject executable schemes, and open only on invocation', async () => {
+  assert.equal(safeUrl('https://example.test/path', true), 'https://example.test/path');
+  assert.equal(safeUrl('http://example.test/path', true), 'http://example.test/path');
+  for (const url of ['javascript:alert(1)', 'data:text/html,hi', 'file:///secret']) {
+    assert.throws(() => safeUrl(url, true));
+  }
+  assert.throws(() => safeUrl('//example.test/path'));
+
+  const opened = [];
+  await withGlobals({window: {open: (...args) => opened.push(args)}}, async () => {
+    await OrbitMenuCard.prototype.action.call({language: 'en'}, {
+      tap_action: {action: 'url', url_path: 'https://example.test/path'}
+    });
+  });
+  assert.deepEqual(opened, [['https://example.test/path', '_blank', 'noopener,noreferrer']]);
+});
+
+test('initialization does not call services; confirmed user action uses configured service and target', async () => {
+  const calls = [], confirmations = [];
+  const config = {
+    mode: 'menu-open',
+    items: [{
+      name: 'Turn on test light',
+      tap_action: {
+        action: 'perform-action',
+        perform_action: 'light.turn_on',
+        data: {brightness: 80},
+        target: {entity_id: 'light.test'},
+        confirmation: {text: 'Turn on this light?'}
+      }
+    }]
+  };
+
+  await withGlobals({
+    document: {createElement: tagName => new FakeElement(tagName)},
+    window: {
+      customCards: [],
+      confirm: text => { confirmations.push(text); return confirmations.length > 1; }
+    }
+  }, async () => {
+    const card = new OrbitMenuCard();
+    card._hass = {callService: async (...args) => calls.push(args)};
+    card.setConfig(config);
+    assert.deepEqual(calls, []);
+
+    const overlay = {
+      dialog: {querySelector: () => null},
+      busy() {},
+      showError() {},
+      isConnected: true
+    };
+    await card.choose(card.config.items[0], overlay);
+    assert.deepEqual(calls, []);
+    await card.choose(card.config.items[0], overlay);
+  });
+
+  assert.deepEqual(confirmations, ['Turn on this light?', 'Turn on this light?']);
+  assert.deepEqual(calls, [['light', 'turn_on', {brightness: 80}, {entity_id: 'light.test'}]]);
+});
+
+test('configured labels and localized strings are rendered as text', async () => {
+  const payload = '<img src=x onerror="alert(1)"><script>alert(2)</script>';
+  await withGlobals({document: {createElement: tagName => new FakeElement(tagName)}}, async () => {
+    const card = new OrbitMenuCard();
+    card.selected = 'selected';
+    card.setConfig({
+      mode: 'select',
+      name: payload,
+      selected: 'selected',
+      items: [{name: payload, value: 'selected'}]
+    });
+    assert.equal(card.label.textContent, payload);
+    assert.equal(card.trigger.attributes.get('aria-label'), `${payload}: ${payload}`);
+    assert.equal(card.label.htmlWrites, 0);
+
+    const original = TRANSLATIONS.de.editor.fieldMode;
+    TRANSLATIONS.de.editor.fieldMode = payload;
+    try {
+      const editor = new OrbitEditor();
+      editor.hass = {locale: {language: 'de'}};
+      editor.setConfig({mode: 'menu', items: [{name: 'Safe', value: 'safe'}]});
+      const label = flattenNodes(editor.shadowRoot).find(node => node.textContent === payload);
+      assert.ok(label);
+      assert.equal(label.htmlWrites, 0);
+    } finally {
+      TRANSLATIONS.de.editor.fieldMode = original;
+    }
+  });
+});
+
+test('editor persists main label position and exposes the localized choices', async () => {
+  await withGlobals({document: {createElement: tagName => new FakeElement(tagName)}}, async () => {
+    for (const [language, labelText, rightText, bottomText] of [
+      ['en', 'Main label position', 'Right of the icon', 'Below the icon'],
+      ['de', 'Position der Hauptbeschriftung', 'Rechts neben dem Icon', 'Unterhalb des Icons']
+    ]) {
+      const editor = new OrbitEditor();
+      editor.hass = {locale: {language}};
+      editor.setConfig({mode: 'menu', main_label_position: 'right', items: [{name: 'Custom', value: 'custom'}]});
+      const label = flattenNodes(editor.shadowRoot).find(node => node.textContent === labelText);
+      const select = label.children.find(node => node.tagName === 'select');
+      assert.deepEqual(select.children.map(option => [option.value, option.textContent]), [
+        ['right', rightText], ['bottom', bottomText]
+      ]);
+      assert.equal(select.value, 'right');
+      select.value = 'bottom';
+      select.listeners.get('change')();
+      assert.equal(editor.lastEvent.type, 'config-changed');
+      assert.equal(editor.lastEvent.detail.config.main_label_position, 'bottom');
+    }
+  });
+});
+
+test('main label layouts center the whole responsive group and preserve the rendered trigger origin', async () => {
+  await withGlobals({
+    document: {createElement: tagName => new FakeElement(tagName)},
+    window: {innerWidth: 1920, innerHeight: 1080}
+  }, async () => {
+    const multilineLabel = 'A long main label\nthat wraps across several lines';
+    for (const buttonSize of [40, 120]) {
+      const card = new OrbitMenuCard();
+      card.setConfig({
+        mode: 'menu',
+        main_label_position: 'bottom',
+        button_size: buttonSize,
+        name: multilineLabel,
+        items: [{name: 'Item', value: 'item'}]
+      });
+      const cardNode = card.shadowRoot.children[1];
+      const group = cardNode.children[0];
+      const css = card.shadowRoot.children[0].textContent;
+      assert.equal(cardNode.classList.contains('label-bottom'), true);
+      assert.equal(group.className, 'main-group');
+      assert.deepEqual(group.children, [card.trigger, card.label]);
+      assert.equal(card.label.textContent, multilineLabel);
+      assert.equal(cardNode.style.getPropertyValue('--size'), `${buttonSize}px`);
+      assert.match(css, /\.label-bottom\{[^}]*align-items:center;justify-content:center/);
+      assert.match(css, /\.label-bottom \.main-group\{[^}]*flex-direction:column;align-items:center;justify-content:center;gap:8px/);
+      assert.match(css, /\.label-bottom \.name\{[^}]*width:100%;[^}]*text-align:center/);
+      assert.match(css, /\.name\{[^}]*overflow-wrap:anywhere/);
+      assert.doesNotMatch(css, /\.name\{[^}]*overflow:hidden|\.name\{[^}]*max-height:/);
+
+      card.trigger.getBoundingClientRect = () => ({x: 31, y: 57, width: 112, height: 68});
+      const overlay = Object.assign(Object.create(OrbitOverlay.prototype), {
+        owner: card,
+        animations: [],
+        anchor: new FakeElement('button'),
+        dialog: new FakeElement('dialog'),
+        group: new FakeElement('div'),
+        shadowRoot: new FakeElement('shadow-root'),
+        drawDecoration() {}
+      });
+      overlay.position();
+      assert.deepEqual(overlay.origin, {x: 87, y: 91});
+      assert.deepEqual(overlay.geometry.anchor, overlay.origin);
+      assert.equal(overlay.anchor.style.left, '87px');
+      assert.equal(overlay.anchor.style.top, '91px');
+    }
+
+    const right = new OrbitMenuCard();
+    right.setConfig({mode: 'menu', items: [{name: 'Item', value: 'item'}]});
+    const rightNode = right.shadowRoot.children[1];
+    assert.equal(right.config.main_label_position, 'right');
+    assert.equal(rightNode.classList.contains('label-right'), true);
+    assert.match(right.shadowRoot.children[0].textContent, /\.label-right \.main-group\{flex-direction:row\}/);
+    assert.match(right.shadowRoot.children[0].textContent, /\.label-right \.name\{flex:1;text-align:left\}/);
+  });
+});
+
+test('PIN is not a frontend credential, is sent only to HA, and is omitted from events', async () => {
+  const config = normalizeConfig({mode: 'pin', entity: 'alarm_control_panel.test'});
+  assert.equal(Object.hasOwn(config.pin, 'code'), false);
+  assert.equal(Object.hasOwn(OrbitMenuCard.getStubConfig(), 'pin'), false);
+
+  const calls = [], events = [], feedback = [];
+  const overlay = {
+    code: '0427',
+    dialog: {querySelector: () => null},
+    unlockSound() {},
+    busy() {},
+    pinResult: async (...args) => feedback.push(args),
+    isConnected: true
+  };
+  const card = {
+    pending: false,
+    config: {pin: {length: 4}, entity: 'alarm_control_panel.test'},
+    _hass: {
+      states: {'alarm_control_panel.test': {state: 'disarmed'}},
+      callService: async (...args) => calls.push(args)
+    },
+    dispatchEvent: event => events.push(event),
+    update() {}
+  };
+  await OrbitMenuCard.prototype.submitPin.call(card, overlay);
+
+  assert.equal(overlay.code, '');
+  assert.deepEqual(calls, [[
+    'alarm_control_panel', 'alarm_disarm',
+    {entity_id: 'alarm_control_panel.test', code: '0427'}
+  ]]);
+  assert.deepEqual(events, []);
+  assert.deepEqual(feedback, [[true, 'alarmDisarmed']]);
+});
+
+test('cancelling the PIN keypad clears its transient buffer', async () => {
+  await withGlobals({
+    document: {createElement: tagName => new FakeElement(tagName)},
+    requestAnimationFrame() {},
+    window: {
+      innerWidth: 1920,
+      innerHeight: 1080,
+      devicePixelRatio: 1,
+      addEventListener() {},
+      removeEventListener() {},
+      visualViewport: null
+    }
+  }, async () => {
+    const card = {
+      config: normalizeConfig({mode: 'pin', entity: 'alarm_control_panel.test'}),
+      pending: true,
+      isConnected: false,
+      update() {},
+      currentValue() { return null; },
+      trigger: Object.assign(new FakeElement('button'), {
+        getBoundingClientRect: () => ({x: 900, y: 500, width: 72, height: 72})
+      })
+    };
+    const overlay = new OrbitOverlay();
+    overlay.play = () => Promise.resolve();
+    card.overlay = overlay;
+    overlay.open(card);
+    overlay.code = '7319';
+    let prevented = false;
+    overlay.dialog.listeners.get('cancel')({preventDefault() { prevented = true; }});
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(prevented, true);
+    assert.equal(overlay.code, '');
+    assert.equal(card.pending, false);
+    assert.equal(card.overlay, null);
+  });
+});
+
+test('localization detection and fallback retain supported behavior', () => {
+  for (const language of ['de', 'de-DE', 'de-AT', 'de-CH']) {
+    assert.equal(detectLanguage({locale: {language}}), 'de');
+  }
+  assert.equal(translate('de', 'editor.fieldMode'), 'Verhalten');
+  assert.equal(translate('fr', 'editor.fieldMode'), 'Behavior');
+  const original = TRANSLATIONS.de.editor.fieldMode;
+  delete TRANSLATIONS.de.editor.fieldMode;
+  try { assert.equal(translate('de', 'editor.fieldMode'), 'Behavior'); }
+  finally { TRANSLATIONS.de.editor.fieldMode = original; }
+});
