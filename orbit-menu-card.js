@@ -11,6 +11,7 @@ export const TRANSLATIONS = {
     pinDisarm: 'Disarm alarm',
     positionInvalid: 'Invalid menu position',
     pinLengthInteger: 'PIN length must be an integer',
+    mainLabelPositionInvalid: 'main_label_position must be right or bottom',
     itemCount: 'Provide 1–12 items',
     selectEntityInvalid: 'Select entity must be input_select.* or select.*',
     itemIdsUnique: 'Item ids must be unique',
@@ -46,6 +47,8 @@ export const TRANSLATIONS = {
       sectionPin: 'PIN options',
       sectionItems: 'Items and actions',
       fieldName: 'Main button name',
+      fieldMainLabelPosition: 'Main label position',
+      mainLabelPosition: {right: 'Right of the icon', bottom: 'Below the icon'},
       fieldIcon: 'Main button icon',
       fieldMode: 'Behavior',
       fieldLayout: 'Layout',
@@ -92,6 +95,7 @@ export const TRANSLATIONS = {
     pinDisarm: 'Alarm unscharf schalten',
     positionInvalid: 'Ungültige Menüposition',
     pinLengthInteger: 'Die PIN-Länge muss eine ganze Zahl sein',
+    mainLabelPositionInvalid: 'main_label_position muss right oder bottom sein',
     itemCount: 'Gib 1–12 Menüpunkte an',
     selectEntityInvalid: 'Die Entität muss input_select.* oder select.* sein',
     itemIdsUnique: 'Die IDs der Menüpunkte müssen eindeutig sein',
@@ -127,6 +131,8 @@ export const TRANSLATIONS = {
       sectionPin: 'PIN-Optionen',
       sectionItems: 'Menüpunkte und Aktionen',
       fieldName: 'Name der Hauptschaltfläche',
+      fieldMainLabelPosition: 'Position der Hauptbeschriftung',
+      mainLabelPosition: {right: 'Rechts neben dem Icon', bottom: 'Unterhalb des Icons'},
       fieldIcon: 'Symbol der Hauptschaltfläche',
       fieldMode: 'Verhalten',
       fieldLayout: 'Anordnung',
@@ -185,8 +191,10 @@ const number = (v, fallback, min, max, language = 'en') => {
 export function normalizeConfig(raw, language = 'en') {
   const mode = raw.mode || 'menu';
   const layout = raw.layout || 'auto';
+  const mainLabelPosition = raw.main_label_position || 'right';
   if (!['select', 'menu', 'menu-open', 'pin'].includes(mode)) throw new Error(translate(language, 'modeInvalid'));
   if (!['auto', 'circle', 'fan', 'arc'].includes(layout)) throw new Error(translate(language, 'layoutInvalid'));
+  if (!['right', 'bottom'].includes(mainLabelPosition)) throw new Error(translate(language, 'mainLabelPositionInvalid'));
   if(mode==='pin'){if(!/^alarm_control_panel\.[a-z0-9_]+$/.test(raw.entity||''))throw new Error(translate(language, 'pinRequiresEntity'));raw={...raw,items:[...Array.from({length:10},(_,i)=>({id:String(i),value:String(i),name:String(i),icon:'mdi:numeric-'+i})),{id:'erase',name:translate(language,'pinDelete'),icon:'mdi:backspace-outline'},{id:'submit',name:translate(language,'pinDisarm'),icon:'mdi:shield-check-outline'}],show_labels:false};}
   const position=raw.menu_position?.preset||(mode==='pin'?'center':'trigger');if(!['trigger','center','top-left','top-right','bottom-left','bottom-right','custom'].includes(position))throw new Error(translate(language, 'positionInvalid'));
   const pinLength=number(raw.pin?.length,4,4,8,language);if(!Number.isInteger(pinLength))throw new Error(translate(language, 'pinLengthInteger'));
@@ -198,7 +206,7 @@ export function normalizeConfig(raw, language = 'en') {
   const flights=['burst','clockwise','counterclockwise','spiral-clockwise','spiral-counterclockwise'];
   if(raw.animation?.open&&!flights.includes(raw.animation.open))throw new Error(translate(language, 'openAnimationInvalid'));
   if(raw.animation?.close&&!['reverse',...flights].includes(raw.animation.close))throw new Error(translate(language, 'closeAnimationInvalid'));
-  return {...raw, mode, layout, items, name:raw.name || translate(language, 'defaultMenuName'), icon:raw.icon || 'mdi:dots-grid',
+  return {...raw, mode, layout, main_label_position:mainLabelPosition, items, name:raw.name || translate(language, 'defaultMenuName'), icon:raw.icon || 'mdi:dots-grid',
     radius:number(raw.radius,mode==='pin'?260:160,90,480,language), button_size:number(raw.button_size,72,40,120,language), item_size:number(raw.item_size,60,40,100,language),
     show_labels:raw.show_labels !== false,
     menu_position:{preset:position,x:number(raw.menu_position?.x,50,0,100,language),y:number(raw.menu_position?.y,50,0,100,language)},pin:{length:pinLength,auto_submit:raw.pin?.auto_submit!==false,sound:raw.pin?.sound!==false,icons:{locked:raw.pin?.icons?.locked||'mdi:shield-lock-outline',unlocked:raw.pin?.icons?.unlocked||'mdi:shield-off-outline',unavailable:raw.pin?.icons?.unavailable||'mdi:shield-alert-outline'}},
@@ -268,7 +276,7 @@ const icon=(name)=>{const node=element('ha-icon');node.setAttribute('icon',name)
 const dispatch=(node,name,detail)=>node.dispatchEvent(new CustomEvent(name,{detail,bubbles:true,composed:true}));
 const Base=globalThis.HTMLElement||class {};
 const sharedCss=`*{box-sizing:border-box}button{font:inherit;cursor:pointer;color:#dceef5;background:#092b38;border:2px solid #48c7ef;border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:var(--ha-card-box-shadow,0 2px 6px rgba(0,0,0,.35))}button:hover{background:#15485a}button:focus-visible{outline:3px solid #dceef5;outline-offset:4px}button:disabled{cursor:wait;opacity:.6}ha-icon{--mdc-icon-size:30px;color:#dceef5;pointer-events:none}button.selected{background:#48c7ef;color:#062734}button.selected ha-icon{color:#062734}`;
-const cardCss=sharedCss+`:host{display:block;font-family:var(--primary-font-family,Roboto,sans-serif)}.card{width:260px;max-width:100%;display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px;background:transparent;min-height:96px}.trigger{width:var(--size);height:var(--size)}.name{width:100%;min-width:0;text-align:center;overflow-wrap:anywhere;color:var(--primary-text-color,#dceef5);font-size:18px;line-height:1.25}.error{font-size:14px;color:#ffbd44;max-width:38ch}.hidden{visibility:hidden}`;
+const cardCss=sharedCss+`:host{display:block;font-family:var(--primary-font-family,Roboto,sans-serif)}.card{position:relative;width:260px;max-width:100%;display:flex;flex-direction:column;align-items:stretch;justify-content:center;padding:12px;background:transparent;min-height:96px}.main-group{display:flex;align-items:center;gap:12px;width:100%;min-width:0}.label-right .main-group{flex-direction:row}.label-right .name{flex:1;text-align:left}.label-bottom{align-items:center;justify-content:center}.label-bottom .main-group{flex-direction:column;align-items:center;justify-content:center;gap:8px}.label-bottom .name{flex:none;width:100%;text-align:center}.trigger{flex:0 0 var(--size);width:var(--size);height:var(--size)}.name{min-width:0;overflow-wrap:anywhere;color:var(--primary-text-color,#dceef5);font-size:18px;line-height:1.25}.error{font-size:14px;color:#ffbd44;max-width:38ch}.hidden{visibility:hidden}`;
 const overlayCss=sharedCss+`.pin-field{position:absolute;transform:translate(-50%,-50%);display:flex;gap:8px;z-index:4;padding:6px;background:#062734;border-radius:12px;outline:none}.pin-slot{display:flex;align-items:center;justify-content:center;width:40px;height:40px;border:1px solid #276079;border-radius:7px;background:#092b38;color:#dceef5;font:26px monospace}.pin-slot.active,.pin-slot.filled{border-color:#48c7ef}.pin-field:focus-visible{outline:1px solid #48c7ef;outline-offset:5px}.pin-success{--result:#49d98a}.pin-error{--result:#ff6675}.pin-success .item,.pin-error .item{opacity:1;border-color:var(--result);box-shadow:0 0 16px color-mix(in srgb,var(--result) 25%,transparent)}.pin-success .item ha-icon,.pin-error .item ha-icon{color:var(--result)}.pin-success .pin-slot,.pin-error .pin-slot{border-color:var(--result);color:var(--result);background:color-mix(in srgb,var(--result) 14%,#092b38)}.pin-success .pin-field,.pin-error .pin-field{outline-color:var(--result)}.pin-error .pin-field{animation:pin-shake .4s ease}.pin-success .pin-field{animation:pin-pulse .6s ease}.pin-success .status{color:#49d98a}.pin-error .status{color:#ff6675}@keyframes pin-shake{0%,100%{transform:translate(-50%,-50%)}20%,60%{transform:translate(calc(-50% - 8px),-50%)}40%,80%{transform:translate(calc(-50% + 8px),-50%)}}@keyframes pin-pulse{50%{transform:translate(-50%,-50%) scale(1.06)}}@media(prefers-reduced-motion:reduce){.pin-field{animation:none!important}}:host{position:fixed;inset:0;font-family:var(--primary-font-family,Roboto,sans-serif)}dialog{position:fixed;inset:0;margin:0;padding:0;border:0;width:100vw;height:100vh;max-width:none;max-height:none;background:transparent;color:#dceef5;overflow:hidden;touch-action:none}dialog::backdrop{background:rgba(0,0,0,var(--dim));backdrop-filter:blur(var(--blur));-webkit-backdrop-filter:blur(var(--blur))}.anchor,.item{position:absolute;transform:translate(-50%,-50%)}.anchor[hidden]{display:none}.anchor{width:var(--size);height:var(--size);z-index:3}.item{width:var(--item-size);height:var(--item-size);z-index:2;will-change:transform,opacity}.label{position:absolute;top:calc(100% + 8px);left:50%;transform:translateX(-50%);width:128px;text-align:center;color:#dceef5;font-size:17px;line-height:1.25;pointer-events:none;overflow-wrap:anywhere;max-height:42px;overflow:hidden}.orbit{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:.9;transition:opacity var(--duration) ease}.status{position:absolute;left:24px;bottom:24px;color:#ffbd44;background:#062734;padding:12px 18px;border-radius:12px;max-width:min(600px,90vw);font-size:16px}.enter .item{transform:translate(-50%,-50%) translate(var(--from-x),var(--from-y)) scale(.22);opacity:0}.enter .orbit,.leaving .orbit{opacity:0}@media(prefers-reduced-motion:reduce){.item,.orbit{transition:none!important}}`;
 class OrbitOverlay extends Base {
   constructor(){super();this.attachShadow({mode:'open'});}
@@ -362,7 +370,7 @@ export class OrbitMenuCard extends Base {
   connectedCallback(){if(this.config)this.render();}
   disconnectedCallback(){this.overlay?.close(true);}
   currentValue(){return this.config?.entity?this._hass?.states[this.config.entity]?.state:this.selected??this.config?.selected??null;}
-  render(){if(!this.config)return;this.shadowRoot.replaceChildren(element('style','',cardCss));const card=element('div','card');card.style.setProperty('--size',`${this.config.button_size}px`);this.trigger=element('button','trigger');this.trigger.type='button';this.trigger.setAttribute('aria-haspopup','dialog');this.trigger.setAttribute('aria-expanded','false');this.trigger.addEventListener('click',()=>this.open());this.label=element('span','name');this.error=element('div','error');this.error.setAttribute('role','alert');card.append(this.trigger,this.label,this.error);this.shadowRoot.append(card);this.update();}
+  render(){if(!this.config)return;this.shadowRoot.replaceChildren(element('style','',cardCss));const card=element('div','card');card.classList.add(`label-${this.config.main_label_position}`);card.style.setProperty('--size',`${this.config.button_size}px`);this.trigger=element('button','trigger');this.trigger.type='button';this.trigger.setAttribute('aria-haspopup','dialog');this.trigger.setAttribute('aria-expanded','false');this.trigger.addEventListener('click',()=>this.open());this.label=element('span','name');this.error=element('div','error');this.error.setAttribute('role','alert');const group=element('div','main-group');group.append(this.trigger,this.label);card.append(group,this.error);this.shadowRoot.append(card);this.update();}
   update(){if(!this.trigger||!this.config)return;const item=this.config.mode==='select'?this.config.items.find(i=>i.value===this.currentValue()):null;const state=this.config.mode==='pin'?this._hass?.states[this.config.entity]?.state:null;this.trigger.replaceChildren(icon(this.config.mode==='pin'?pinStateIcon(state,this.config.pin.icons):item?.icon||this.config.icon));this.trigger.setAttribute('aria-label',item?`${this.config.name}: ${item.name}`:this.config.name);this.label.textContent=item?.name||this.config.name;this.trigger.classList.toggle('selected',!!item);this.trigger.disabled=this.pending;}
   open(){if(this.overlay||this.pending)return;this.error.textContent='';const portal=document.createElement('orbit-menu-overlay');this.overlay=portal;document.body.append(portal);try{portal.open(this);}catch(e){portal.cleanup();portal.remove();this.overlay=null;this.trigger.classList.remove('hidden');this.error.textContent=e.message;}}
   async submitPin(overlay){
@@ -406,7 +414,7 @@ class OrbitMenuEditor extends Base {
   set hass(h){const language=detectLanguage(h);if(language!==this.language){this.language=language;this.render();}this._hass=h;}
   render(){if(!this.config)return;const tr=(key,values)=>translate(this.language,`editor.${key}`,values);this.shadowRoot.replaceChildren(element('style','',`:host{display:block}h3{margin:24px 0 8px;color:var(--primary-text-color)}label{display:flex;flex-direction:column;gap:8px;margin:16px 0;color:var(--primary-text-color);font:inherit}input,select,textarea{font:inherit;padding:10px;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:8px}textarea{min-height:220px;font-family:monospace}.hint{color:var(--secondary-text-color);font-size:14px}.error{color:var(--error-color,#ffbd44)}`));
     const controls=[
-      ['name','fieldName','text','nameHint'],['icon','fieldIcon','text'],['mode','fieldMode','select',['select','menu','menu-open','pin']],['layout','fieldLayout','select',['auto','circle','fan','arc']],['entity','fieldEntity','text'],
+      ['name','fieldName','text','nameHint'],['main_label_position','fieldMainLabelPosition','select',['right','bottom']],['icon','fieldIcon','text'],['mode','fieldMode','select',['select','menu','menu-open','pin']],['layout','fieldLayout','select',['auto','circle','fan','arc']],['entity','fieldEntity','text'],
       ['menu_position.preset','fieldPosition','select',['trigger','center','top-left','top-right','bottom-left','bottom-right','custom']],['menu_position.x','fieldX','number'],['menu_position.y','fieldY','number'],
       ['radius','fieldRadius','number'],['button_size','fieldButtonSize','number'],['item_size','fieldItemSize','number'],['backdrop.opacity','fieldOpacity','number'],['backdrop.blur','fieldBlur','number'],
       ['animation.open','fieldOpenAnimation','select',['burst','clockwise','counterclockwise','spiral-clockwise','spiral-counterclockwise']],['animation.close','fieldCloseAnimation','select',['reverse','burst','clockwise','counterclockwise','spiral-clockwise','spiral-counterclockwise']],['animation.duration','fieldDuration','number'],['animation.stagger','fieldStagger','number'],
@@ -416,7 +424,7 @@ class OrbitMenuEditor extends Base {
     let activeSection='';
     for(const [path,labelKey,type,options,hintKey] of controls){const section=path.startsWith('pin.')?'pin':'menu';if(section!==activeSection){activeSection=section;this.shadowRoot.append(element('h3','',tr(category[section])));}
       const label=element('label','',tr(labelKey));const input=element(type==='select'?'select':'input');if(type!=='select')input.type=type;
-      if(options)for(const value of options){const o=element('option','',tr(`${type==='select'&&path==='mode'?'mode':type==='select'&&path==='layout'?'layout':path==='menu_position.preset'?'position':'animation'}.${value}`));o.value=value;input.append(o);}
+      if(options)for(const value of options){const optionGroup=path==='main_label_position'?'mainLabelPosition':path==='mode'?'mode':path==='layout'?'layout':path==='menu_position.preset'?'position':'animation';const o=element('option','',tr(`${optionGroup}.${value}`));o.value=value;input.append(o);}
       const get=(object)=>path.split('.').reduce((a,b)=>a?.[b],object);input.value=get(this.config)??get(defaults)??'';if(type==='number')input.step=path==='backdrop.opacity'?'.05':'1';
       if(hintKey){input.title=tr(hintKey);label.title=tr(hintKey);label.append(element('span','hint',tr(hintKey)));}
       input.addEventListener('change',()=>{const next=structuredClone(this.config);const keys=path.split('.');let target=next;for(const k of keys.slice(0,-1))target=target[k]??={};target[keys.at(-1)]=type==='number'?Number(input.value):input.value;if(path==='entity'&&!input.value)delete next.entity;this.emit(next);});label.append(input);this.shadowRoot.append(label);

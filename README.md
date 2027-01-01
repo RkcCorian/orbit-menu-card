@@ -20,6 +20,7 @@ Add `Mesteriis/orbit-menu-card` as a custom repository, category **Dashboard**, 
 type: custom:orbit-menu-card
 name: Navigation
 icon: mdi:dots-grid
+main_label_position: right
 mode: menu
 layout: auto
 radius: 160
@@ -73,6 +74,7 @@ For repeated actions use `mode: menu-open` with the same `items` format. All thr
 | Parameter | Default | Range / values |
 |---|---|---|
 | `mode` | `menu` | `select`, `menu`, `menu-open` |
+| `main_label_position` | `right` | `right`, `bottom` |
 | `layout` | `auto` | `auto`, `circle`, `fan`, `arc` |
 | `radius` | 160 | 90–480 px preferred radius; auto may expand to prevent overlap |
 | `button_size` | 72 | 40–120 px |
@@ -86,7 +88,26 @@ For repeated actions use `mode: menu-open` with the same `items` format. All thr
 | `show_labels` | true | boolean |
 | `selected` | unset | initial local selection value |
 
-The configured main button name is displayed centered underneath the button. The label wraps to fit different button sizes and longer names. Buttons use Home Assistant's `--ha-card-box-shadow` theme variable when available, with a subtle built-in shadow fallback.
+`main_label_position` controls the main label placement. The default `right` keeps it to the right of the icon; set it to `bottom` to place the label below the icon. In bottom mode, the button and the full label (including multiple lines) are centered together horizontally and vertically. The label wraps to fit different button sizes and available card width. Buttons use Home Assistant's `--ha-card-box-shadow` theme variable when available, with a subtle built-in shadow fallback.
+
+Right layout:
+```yaml
+main_label_position: right
+```
+
+Bottom layout:
+```yaml
+type: custom:orbit-menu-card
+name: Navigation
+main_label_position: bottom
+mode: menu
+items:
+  - name: Rooms
+    icon: mdi:sofa-outline
+    tap_action:
+      action: navigate
+      navigation_path: /lovelace/rooms
+```
 
 Provide 1–12 items with unique `id` values (derived from `value` or position if omitted). Select values must be unique. If forced layouts cannot fit, an explicit error is displayed. Auto layout is recommended near screen edges.
 
