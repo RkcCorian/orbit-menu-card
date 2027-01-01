@@ -52,6 +52,7 @@ class FakeElement {
 }
 
 class FakeHTMLElement {
+  constructor() { this.classList = new FakeElement('host').classList; }
   attachShadow() {
     this.shadowRoot = new FakeElement('shadow-root');
     return this.shadowRoot;
@@ -266,12 +267,15 @@ test('main label layouts center the whole responsive group and preserve the rend
       const cardNode = card.shadowRoot.children[1];
       const group = cardNode.children[0];
       const css = card.shadowRoot.children[0].textContent;
+      assert.equal(card.classList.contains('main-label-bottom'), true);
       assert.equal(cardNode.classList.contains('label-bottom'), true);
       assert.equal(group.className, 'main-group');
       assert.deepEqual(group.children, [card.trigger, card.label]);
       assert.equal(card.label.textContent, multilineLabel);
       assert.equal(cardNode.style.getPropertyValue('--size'), `${buttonSize}px`);
       assert.match(css, /\.label-bottom\{[^}]*align-items:center;justify-content:center/);
+      assert.match(css, /:host\(\.main-label-bottom\)\{width:100%;height:100%;min-width:0;min-height:96px\}/);
+      assert.match(css, /\.label-bottom\{width:100%;height:100%;min-height:100%;[^}]*align-items:center;justify-content:center/);
       assert.match(css, /\.label-bottom \.main-group\{[^}]*flex-direction:column;align-items:center;justify-content:center;gap:8px/);
       assert.match(css, /\.label-bottom \.name\{[^}]*width:100%;[^}]*text-align:center/);
       assert.match(css, /\.name\{[^}]*overflow-wrap:anywhere/);
