@@ -289,6 +289,27 @@ export function menuAnchor(position,trigger,width,height){
 }
 export function pinStateIcon(state,icons){return !state||['unknown','unavailable'].includes(state)?icons.unavailable:state==='disarmed'?icons.unlocked:icons.locked;}
 export function pinEdit(value,key,length){if(key==='erase')return value.slice(0,-1);if(/^\d$/.test(key)&&value.length<length)return value+key;return value;}
+// Angles in degrees with identical edge-to-edge gaps: side-by-side rectangles need more angle than stacked ones.
+function equalGapAngles(start,sweep,radius,boxes,closed) {
+  const at=degrees=>({x:Math.cos(degrees*Math.PI/180)*radius,y:Math.sin(degrees*Math.PI/180)*radius});
+  const gapBetween=(p,a,q,b)=>Math.hypot(Math.max(0,Math.abs(p.x-q.x)-(a.width+b.width)/2),Math.max(0,Math.abs(p.y-q.y)-(a.height+b.height)/2));
+  const place=gap=>{
+    const angles=[start];
+    for(let i=0;i<(closed?boxes.length:boxes.length-1);i++){
+      const from=angles[i],previous=at(from),next=boxes[(i+1)%boxes.length];
+      let low=0,high=180;
+      if(gapBetween(previous,boxes[i],at(from+high),next)<gap)return null;
+      for(let step=0;step<24;step++){const middle=(low+high)/2;if(gapBetween(previous,boxes[i],at(from+middle),next)<gap)low=middle;else high=middle;}
+      if(from+high-start>sweep+1e-3)return null;
+      angles.push(from+high);
+    }
+    return angles;
+  };
+  let low=6,high=2*radius,best=place(low);
+  if(!best)return null;
+  for(let step=0;step<24;step++){const middle=(low+high)/2,angles=place(middle);if(angles){low=middle;best=angles;}else high=middle;}
+  return best.slice(0,boxes.length);
+}
 export function radialLayout({x,y,width,height,count,radius=160,itemSize=60,buttonSize=72,buttonBounds,itemBounds=[],mainButtonStyle='orbit',itemButtonStyle='orbit',labels=true,labelHeights=[],layout='auto',language='en'}) {
   const margin=12, labelWidth=labels?128:itemSize, boxWidth=Math.max(itemSize,labelWidth), labelHeight=labels?Math.max(0,...labelHeights):0, boxHeight=itemSize+(labels?Math.max(36,8+labelHeight):0);
   const rectangular=mainButtonStyle==='theme'||itemButtonStyle==='theme';
@@ -296,10 +317,12 @@ export function radialLayout({x,y,width,height,count,radius=160,itemSize=60,butt
   const boxes=Array.from({length:count},(_,i)=>itemButtonStyle==='theme'&&itemBounds[i]?itemBounds[i]:{width:boxWidth,height:boxHeight});
   const toward=Math.atan2(height/2-y,width/2-x)*180/Math.PI;
   const kinds=layout==='auto'?['circle','fan','arc']:[layout];
+  const fits=(p,box)=>p.x-box.width/2>=margin&&p.x+box.width/2<=width-margin&&p.y-box.height/2>=margin&&p.y+box.height/2<=height-margin
+    &&(Math.abs(p.x-x)>=(mainBox.width+box.width)/2+12||Math.abs(p.y-y)>=(mainBox.height+box.height)/2+12);
+  const equalGap=itemButtonStyle==='theme'&&count>1;
   const usable=(points)=>rectangular
-    ?points.every((p,i)=>p.x-boxes[i].width/2>=margin&&p.x+boxes[i].width/2<=width-margin&&p.y-boxes[i].height/2>=margin&&p.y+boxes[i].height/2<=height-margin)
+    ?points.every((p,i)=>fits(p,boxes[i]))
       &&points.every((p,i)=>points.slice(i+1).every((q,j)=>Math.abs(p.x-q.x)>=(boxes[i].width+boxes[i+j+1].width)/2+6||Math.abs(p.y-q.y)>=(boxes[i].height+boxes[i+j+1].height)/2+6))
-      &&points.every((p,i)=>Math.abs(p.x-x)>=(mainBox.width+boxes[i].width)/2+12||Math.abs(p.y-y)>=(mainBox.height+boxes[i].height)/2+12)
     :points.every(p=>p.x-boxWidth/2>=margin&&p.x+boxWidth/2<=width-margin&&p.y-itemSize/2>=margin&&p.y+boxHeight-itemSize/2<=height-margin)&&points.every((p,i)=>points.slice(i+1).every(q=>Math.abs(p.x-q.x)>=boxWidth+6||Math.abs(p.y-q.y)>=boxHeight+6))&&points.every(p=>Math.hypot(p.x-x,p.y-y)>=(buttonSize+itemSize)/2+12);
   for (const kind of kinds) {
     for(const span of (kind==='circle'?[360]:kind==='fan'?[180,160]:[90,80,70,60])) {
@@ -307,7 +330,16 @@ export function radialLayout({x,y,width,height,count,radius=160,itemSize=60,butt
       // Rotate inward without moving the actual trigger anchor.
       const orientations=kind==='circle'?[-90]:Array.from({length:73},(_,i)=>toward+(i===0?0:Math.ceil(i/2)*5*(i%2?1:-1)));
       for(const center of orientations) {
-        const points=Array.from({length:count},(_,i)=>{const degrees=kind==='circle'?center+i*360/count:count===1?center:center-span/2+i*span/(count-1);const angle=degrees*Math.PI/180;return {x:x+Math.cos(angle)*r,y:y+Math.sin(angle)*r,angle:degrees};});
+        const pointAt=degrees=>{const angle=degrees*Math.PI/180;return {x:x+Math.cos(angle)*r,y:y+Math.sin(angle)*r,angle:degrees};};
+        const start=kind==='circle'||count===1?center:center-span/2;
+        let angles;
+        if(equalGap){
+          // Arc ends are fixed, so reject them before the costlier gap search.
+          if(kind!=='circle'&&!(fits(pointAt(start),boxes[0])&&fits(pointAt(start+span),boxes[count-1])))continue;
+          angles=equalGapAngles(start,span,r,boxes,kind==='circle');
+          if(!angles)continue;
+        }else angles=Array.from({length:count},(_,i)=>kind==='circle'?start+i*360/count:count===1?start:start+i*span/(count-1));
+        const points=angles.map(pointAt);
         if(usable(points)) return {kind,radius:r,points,anchor:{x,y}};
       }
     }
