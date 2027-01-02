@@ -435,6 +435,14 @@ class OrbitOverlay extends Base {
     const d=orbitDecoration(localGeometry,{button_size:c.button_size,item_size:c.item_size,show_labels:c.show_labels,itemButtonStyle:c.item_button_style,itemRects:renderedRects,itemRadii:radii,connectorAnchor,anchorRadius:anchorRect.width/2});ctx.strokeStyle=this.feedbackState==='success'?'#49d98a':this.feedbackState==='error'?'#ff6675':'#276079';ctx.lineWidth=1.4;ctx.beginPath();ctx.arc(localGeometry.anchor.x,localGeometry.anchor.y,g.radius,d.arc.start,d.arc.end);ctx.stroke();
     ctx.fillStyle=this.feedbackState==='success'?'#49d98a':this.feedbackState==='error'?'#ff6675':'#48c7ef';for(const dot of d.spokeDots){ctx.beginPath();ctx.arc(dot.x,dot.y,1.7,0,Math.PI*2);ctx.fill();}
     for(const dot of d.orbitDots){ctx.beginPath();ctx.arc(dot.x,dot.y,3.2,0,Math.PI*2);ctx.fill();}
+    if(c.item_button_style==='theme'){
+      const composite=ctx.globalCompositeOperation;ctx.globalCompositeOperation='destination-out';
+      renderedRects.forEach((rect,index)=>{
+        const padding=2,x=rect.x-padding,y=rect.y-padding,width=rect.width+padding*2,height=rect.height+padding*2,r=Math.min(radii[index]+padding,width/2,height/2);
+        ctx.beginPath();ctx.moveTo(x+r,y);ctx.lineTo(x+width-r,y);ctx.quadraticCurveTo(x+width,y,x+width,y+r);ctx.lineTo(x+width,y+height-r);ctx.quadraticCurveTo(x+width,y+height,x+width-r,y+height);ctx.lineTo(x+r,y+height);ctx.quadraticCurveTo(x,y+height,x,y+height-r);ctx.lineTo(x,y+r);ctx.quadraticCurveTo(x,y,x+r,y);ctx.closePath();ctx.fill();
+      });
+      ctx.globalCompositeOperation=composite||'source-over';
+    }
   }
   renderPin(){this.pinSlots?.forEach((slot,i)=>{slot.textContent=i<this.code.length?'*':'';slot.classList.toggle('filled',i<this.code.length);slot.classList.toggle('active',i===this.code.length);});this.pinField?.setAttribute('aria-label',translate(this.owner.language,'pinProgress',{entered:this.code.length,length:this.owner.config.pin.length}));}
   unlockSound(){if(!this.owner.config.pin.sound||this.audio)return;try{const Audio=globalThis.AudioContext||globalThis.webkitAudioContext;if(Audio){this.audio=new Audio();this.audio.resume().catch(()=>{});}}catch{}}

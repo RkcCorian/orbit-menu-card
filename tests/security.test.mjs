@@ -658,15 +658,21 @@ test('overlay remeasures the card and trigger when ResizeObserver reports layout
 });
 
 test('theme connector canvas converts rendered viewport bounds to CSS pixels at device scale', async () => {
-  const arcs = [], transforms = [];
+  const arcs = [], transforms = [], fills = [], composites = [];
+  let composite = 'source-over';
   const context = {
     setTransform: (...values) => transforms.push(values),
     clearRect() {},
     beginPath() {},
     arc: (...values) => arcs.push(values),
+    moveTo() {},
+    lineTo() {},
+    quadraticCurveTo() {},
+    closePath() {},
     stroke() {},
-    fill() {}
+    fill() { fills.push(composite); }
   };
+  Object.defineProperty(context, 'globalCompositeOperation', {get: () => composite, set: value => {composite = value; composites.push(value);}});
   await withGlobals({
     document: {
       createElement(tagName) {
@@ -700,6 +706,20 @@ test('theme connector canvas converts rendered viewport bounds to CSS pixels at 
     const lastDot = connectorDots.at(-1);
     assert.ok(lastDot[0] + lastDot[2] <= 310 - 20 + 1e-8);
     assert.ok(Math.abs(lastDot[1] - (136 - 30)) < 1e-8);
+    assert.equal(fills.at(-1), 'destination-out');
+    assert.deepEqual(composites, ['destination-out', 'source-over']);
+    assert.match(source, /\.theme-button\{[^}]*background:var\(--ha-card-background,var\(--card-background-color,transparent\)\)/);
+    assert.match(source, /\.orbit\{[^}]*opacity:\.9/);
+
+    const orbit = new OrbitOverlay();
+    orbit.owner = {config: {button_size: 72, item_size: 60, show_labels: true, item_button_style: 'orbit'}};
+    orbit.dialog = new FakeElement('dialog');
+    orbit.geometry = overlay.geometry;
+    orbit.anchor = overlay.anchor;
+    orbit.buttons = [button];
+    const beforeOrbit = composites.length;
+    orbit.drawDecoration();
+    assert.equal(composites.length, beforeOrbit);
   });
 });
 
