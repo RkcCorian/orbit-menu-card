@@ -75,6 +75,8 @@ For repeated actions use `mode: menu-open` with the same `items` format. All thr
 |---|---|---|
 | `mode` | `menu` | `select`, `menu`, `menu-open` |
 | `main_label_position` | `right` | `right`, `bottom` |
+| `main_label_font_size` | 18 | 8–40 px |
+| `item_label_font_size` | 17 | 8–40 px |
 | `layout` | `auto` | `auto`, `circle`, `fan`, `arc` |
 | `radius` | 160 | 90–480 px preferred radius; auto may expand to prevent overlap |
 | `button_size` | 72 | 40–120 px |
@@ -89,6 +91,13 @@ For repeated actions use `mode: menu-open` with the same `items` format. All thr
 | `selected` | unset | initial local selection value |
 
 `main_label_position` controls the main label placement. The default `right` keeps it to the right of the icon; set it to `bottom` to place the label below the icon. In bottom mode, the button and the full label (including multiple lines) are centered together horizontally and vertically. The label wraps to fit different button sizes and available card width. Buttons use Home Assistant's `--ha-card-box-shadow` theme variable when available, with a subtle built-in shadow fallback.
+
+`main_label_font_size` and `item_label_font_size` independently set the main button label and satellite label sizes in CSS pixels. Both accept finite values from 8 to 40. When omitted, the existing styles remain unchanged: 18px for the main label and 17px for satellite labels.
+
+```yaml
+main_label_font_size: 16
+item_label_font_size: 14
+```
 
 Right layout:
 ```yaml

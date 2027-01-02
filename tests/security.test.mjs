@@ -41,7 +41,9 @@ class FakeElement {
   prepend(...nodes) { this.children.unshift(...nodes); }
   setAttribute(name, value) { this.attributes.set(name, String(value)); }
   addEventListener(name, listener) { this.listeners.set(name, listener); }
+  querySelector(selector) { return this.children.find(node => node.className === selector.slice(1)) || null; }
   querySelectorAll() { return []; }
+  get scrollHeight() { return this._textContent ? 21 * this._textContent.split('\n').length : 0; }
   getBoundingClientRect() { return {x: 900, y: 500, width: 72, height: 72}; }
   getContext() {
     return {scale() {}, beginPath() {}, arc() {}, stroke() {}, fill() {}};
@@ -92,7 +94,7 @@ const cardModule = await import(`data:text/javascript;base64,${Buffer.from(sourc
 restoreImportGlobals();
 
 const {
-  OrbitMenuCard, detectLanguage, normalizeConfig, safeUrl, translate, TRANSLATIONS
+  OrbitMenuCard, detectLanguage, normalizeConfig, radialLayout, safeUrl, translate, TRANSLATIONS
 } = cardModule;
 const OrbitOverlay = registry.get('orbit-menu-overlay');
 const OrbitEditor = registry.get('orbit-menu-card-editor');
@@ -249,18 +251,59 @@ test('editor persists main label position and exposes the localized choices', as
   });
 });
 
+test('editor exposes effective independent font sizes and rejects invalid values', async () => {
+  await withGlobals({document: {createElement: tagName => new FakeElement(tagName)}}, async () => {
+    for (const [language, mainText, itemText] of [
+      ['en', 'Main label font size (px)', 'Menu item label font size (px)'],
+      ['de', 'Schriftgröße Hauptbeschriftung (px)', 'Schriftgröße Menübeschriftungen (px)']
+    ]) {
+      const editor = new OrbitEditor();
+      editor.hass = {locale: {language}};
+      editor.setConfig({mode: 'menu', items: [{name: 'Custom', value: 'custom'}]});
+      const findInput = text => {
+        const label = flattenNodes(editor.shadowRoot).find(node => node.textContent === text);
+        assert.ok(label, `missing localized editor label: ${text}`);
+        return label.children.find(node => node.tagName === 'input');
+      };
+      const mainInput = findInput(mainText), itemInput = findInput(itemText);
+      assert.equal(mainInput.value, 18);
+      assert.equal(itemInput.value, 17);
+      assert.equal(mainInput.min, '8');
+      assert.equal(mainInput.max, '40');
+      assert.equal(itemInput.min, '8');
+      assert.equal(itemInput.max, '40');
+
+      mainInput.value = '24';
+      mainInput.listeners.get('change')();
+      assert.equal(editor.lastEvent.detail.config.main_label_font_size, 24);
+      itemInput.value = '12';
+      itemInput.listeners.get('change')();
+      assert.equal(editor.lastEvent.detail.config.main_label_font_size, 24);
+      assert.equal(editor.lastEvent.detail.config.item_label_font_size, 12);
+
+      const previousConfig = editor.config;
+      mainInput.value = '41';
+      mainInput.listeners.get('change')();
+      assert.equal(editor.config, previousConfig);
+      assert.match(editor.error.textContent, /8 and 40|8 und 40/);
+    }
+  });
+});
+
 test('main label layouts center the whole responsive group and preserve the rendered trigger origin', async () => {
   await withGlobals({
     document: {createElement: tagName => new FakeElement(tagName)},
     window: {innerWidth: 1920, innerHeight: 1080}
   }, async () => {
     const multilineLabel = 'A long main label\nthat wraps across several lines';
-    for (const buttonSize of [40, 120]) {
+    for (const [buttonSize, fontSize] of [[40, 8], [120, 40]]) {
       const card = new OrbitMenuCard();
       card.setConfig({
         mode: 'menu',
         main_label_position: 'bottom',
         button_size: buttonSize,
+        main_label_font_size: fontSize,
+        item_label_font_size: fontSize,
         name: multilineLabel,
         items: [{name: 'Item', value: 'item'}]
       });
@@ -273,6 +316,8 @@ test('main label layouts center the whole responsive group and preserve the rend
       assert.deepEqual(group.children, [card.trigger, card.label]);
       assert.equal(card.label.textContent, multilineLabel);
       assert.equal(cardNode.style.getPropertyValue('--size'), `${buttonSize}px`);
+      assert.equal(cardNode.style.getPropertyValue('--main-label-font-size'), `${fontSize}px`);
+      assert.equal(card.config.item_label_font_size, fontSize);
       assert.match(css, /\.label-bottom\{[^}]*align-items:center;justify-content:center/);
       assert.match(css, /:host\(\.main-label-bottom\)\{width:100%;height:100%;min-width:0;min-height:96px\}/);
       assert.match(css, /\.label-bottom\{width:100%;height:100%;min-height:100%;[^}]*align-items:center;justify-content:center/);
@@ -303,8 +348,53 @@ test('main label layouts center the whole responsive group and preserve the rend
     const rightNode = right.shadowRoot.children[1];
     assert.equal(right.config.main_label_position, 'right');
     assert.equal(rightNode.classList.contains('label-right'), true);
+    assert.equal(rightNode.style.getPropertyValue('--main-label-font-size'), '18px');
     assert.match(right.shadowRoot.children[0].textContent, /\.label-right \.main-group\{flex-direction:row\}/);
     assert.match(right.shadowRoot.children[0].textContent, /\.label-right \.name\{flex:1;text-align:left\}/);
+  });
+});
+
+test('satellite font size and multiline label measurements feed the radial layout', async () => {
+  await withGlobals({
+    document: {createElement: tagName => new FakeElement(tagName)},
+    requestAnimationFrame() {},
+    window: {
+      innerWidth: 1920,
+      innerHeight: 1080,
+      devicePixelRatio: 1,
+      addEventListener() {},
+      removeEventListener() {},
+      visualViewport: null
+    }
+  }, async () => {
+    const card = new OrbitMenuCard();
+    const items = Array.from({length: 8}, (_, index) => ({
+      id: String(index),
+      name: index === 0 ? 'First line\nSecond line' : `Menu item ${index}`,
+      value: String(index)
+    }));
+    card.setConfig({mode: 'menu', item_label_font_size: 32, items});
+    card.trigger.getBoundingClientRect = () => ({x: 900, y: 500, width: 72, height: 72});
+    const overlay = new OrbitOverlay();
+    overlay.drawDecoration = () => {};
+    overlay.open(card);
+
+    assert.equal(overlay.dialog.style.getPropertyValue('--item-label-font-size'), '32px');
+    assert.equal(overlay.buttons[0].querySelector('.label').scrollHeight, 42);
+    assert.deepEqual(overlay.geometry, radialLayout({
+      x: 936,
+      y: 536,
+      width: 1920,
+      height: 1080,
+      count: 8,
+      radius: 160,
+      itemSize: 60,
+      buttonSize: 72,
+      labels: true,
+      labelHeights: overlay.buttons.map(button => button.querySelector('.label')?.scrollHeight || 0),
+      layout: 'auto',
+      language: 'en'
+    }));
   });
 });
 
