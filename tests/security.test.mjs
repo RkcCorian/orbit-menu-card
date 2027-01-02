@@ -508,13 +508,22 @@ test('theme dimensions use fixed independent heights and preserve Orbit circular
     assert.doesNotMatch(cardCss, /aspect-ratio:/);
     assert.doesNotMatch(cardCss, /:host\(\.main-label-bottom\)\{[^}]*height:100%/);
     assert.match(cardCss, /\.card\.main-theme \.trigger ha-icon\{--mdc-icon-size:20px;width:20px;height:20px\}/);
-    assert.match(cardCss, /\.items \.item\.theme-button\{box-sizing:border-box;width:min\(var\(--item-theme-button-width,180px\),calc\(100vw - 24px\)\);height:var\(--item-theme-button-height,90px\);min-height:var\(--item-theme-button-height,90px\);max-height:var\(--item-theme-button-height,90px\);min-width:0;max-width:calc\(100vw - 24px\);flex:0 0 auto;padding:8px 12px;gap:4px/);
+    assert.match(cardCss, /\.items \.item\.theme-button\{box-sizing:border-box;width:min\(var\(--item-theme-button-width,180px\),calc\(100vw - 24px\)\);height:var\(--item-theme-button-height,90px\);min-height:var\(--item-theme-button-height,90px\);max-height:var\(--item-theme-button-height,90px\);min-width:0;max-width:calc\(100vw - 24px\);flex:0 0 auto;padding:8px 12px;gap:var\(--theme-button-content-gap\)/);
     assert.match(cardCss, /\.items \.item\.theme-button ha-icon\{--mdc-icon-size:20px;width:20px;height:20px\}/);
     assert.match(cardCss, /\.main-theme \.main-group\{justify-content:center\}/);
     assert.match(cardCss, /\.main-theme \.button-name\{[^}]*text-align:center/);
     assert.match(cardCss, /button\{[^}]*border-radius:50%/);
     assert.match(cardCss, /\.trigger\{flex:0 0 var\(--size\);width:var\(--size\);height:var\(--size\)\}/);
   });
+});
+
+test('main and satellite theme labels share one 8px icon-to-label gap', () => {
+  const themeCss = source.match(/const themeButtonCss=`([^`]*)`;/)?.[1];
+  assert.ok(themeCss);
+  assert.equal((themeCss.match(/--theme-button-content-gap:8px/g) || []).length, 1);
+  assert.match(themeCss, /\.card\.main-theme \.trigger\{[^}]*gap:var\(--theme-button-content-gap\)/);
+  assert.match(themeCss, /\.items \.item\.theme-button\{[^}]*gap:var\(--theme-button-content-gap\)/);
+  assert.doesNotMatch(themeCss, /margin(?:-(?:top|bottom))?:/);
 });
 
 test('satellite font size and multiline label measurements feed the radial layout', async () => {
