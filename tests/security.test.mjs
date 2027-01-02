@@ -465,7 +465,6 @@ test('theme main button keeps its label inside and explicit font size overrides 
       assert.equal(cardNode.style.getPropertyValue('--main-label-font-size'), '26px');
       assert.equal(cardNode.style.getPropertyValue('--main-theme-button-width'), '220px');
       assert.equal(cardNode.style.getPropertyValue('--main-theme-button-height'), '110px');
-      assert.equal(cardNode.style.getPropertyValue('--main-theme-button-ratio'), '2');
       assert.match(css, /--ha-card-background/);
       assert.match(css, /--ha-card-border-radius/);
       assert.match(css, /--ha-card-border-width/);
@@ -483,24 +482,33 @@ test('theme main button keeps its label inside and explicit font size overrides 
   });
 });
 
-test('theme dimensions are border-box, unscaled, grid-constrained, and Orbit remains circular', async () => {
+test('theme dimensions use fixed independent heights and preserve Orbit circular sizing', async () => {
   await withGlobals({document: {createElement: tagName => new FakeElement(tagName)}}, async () => {
     const card = new OrbitMenuCard();
-    card.setConfig({mode: 'menu', main_button_style: 'theme', item_button_style: 'theme', items: [{name: 'Long\nmultiline label', value: 'item'}]});
+    card.setConfig({
+      mode: 'menu',
+      main_button_style: 'theme',
+      item_button_style: 'theme',
+      main_theme_button_width: 220,
+      main_theme_button_height: 92,
+      item_theme_button_width: 200,
+      item_theme_button_height: 92,
+      items: [{name: 'Long\nmultiline label', value: 'item'}]
+    });
     const cardCss = card.shadowRoot.children[0].textContent;
     const cardNode = card.shadowRoot.children[1];
     assert.equal(cardNode.tagName, 'ha-card');
-    assert.equal(cardNode.style.getPropertyValue('--main-theme-button-width'), '180px');
-    assert.equal(cardNode.style.getPropertyValue('--main-theme-button-height'), '90px');
-    assert.equal(cardNode.style.getPropertyValue('--main-theme-button-ratio'), '2');
+    assert.equal(cardNode.style.getPropertyValue('--main-theme-button-width'), '220px');
+    assert.equal(cardNode.style.getPropertyValue('--main-theme-button-height'), '92px');
     assert.match(cardCss, /ha-card\.card\{[^}]*background:transparent\}/);
     assert.match(cardCss, /\.card\{[^}]*padding:12px;background:transparent;min-height:96px\}/);
     assert.match(cardCss, /\.card\.main-theme\{width:100%;min-width:0;min-height:0;padding:0\}/);
-    assert.match(cardCss, /\.card\.main-theme \.trigger\{box-sizing:border-box;width:min\(var\(--main-theme-button-width,180px\),100%\);height:auto;aspect-ratio:var\(--main-theme-button-ratio,2\);min-width:0;min-height:0;max-width:100%;flex:0 0 auto;transform:none/);
+    assert.match(cardCss, /\.card\.main-theme \.trigger\{box-sizing:border-box;width:min\(var\(--main-theme-button-width,180px\),100%\);height:var\(--main-theme-button-height,90px\);min-height:var\(--main-theme-button-height,90px\);max-height:var\(--main-theme-button-height,90px\);min-width:0;max-width:100%;flex:0 0 auto;transform:none/);
     assert.doesNotMatch(cardCss, /\.card\.main-theme \.trigger\{[^}]*scale\(/);
+    assert.doesNotMatch(cardCss, /aspect-ratio:/);
     assert.doesNotMatch(cardCss, /:host\(\.main-label-bottom\)\{[^}]*height:100%/);
     assert.match(cardCss, /\.card\.main-theme \.trigger ha-icon\{--mdc-icon-size:20px;width:20px;height:20px\}/);
-    assert.match(cardCss, /\.items \.item\.theme-button\{box-sizing:border-box;width:min\(var\(--item-theme-button-width,180px\),calc\(100vw - 24px\)\);height:auto;aspect-ratio:var\(--item-theme-button-ratio,2\);min-width:0;min-height:0;max-width:calc\(100vw - 24px\);flex:0 0 auto;padding:8px 12px;gap:4px/);
+    assert.match(cardCss, /\.items \.item\.theme-button\{box-sizing:border-box;width:min\(var\(--item-theme-button-width,180px\),calc\(100vw - 24px\)\);height:var\(--item-theme-button-height,90px\);min-height:var\(--item-theme-button-height,90px\);max-height:var\(--item-theme-button-height,90px\);min-width:0;max-width:calc\(100vw - 24px\);flex:0 0 auto;padding:8px 12px;gap:4px/);
     assert.match(cardCss, /\.items \.item\.theme-button ha-icon\{--mdc-icon-size:20px;width:20px;height:20px\}/);
     assert.match(cardCss, /\.main-theme \.main-group\{justify-content:center\}/);
     assert.match(cardCss, /\.main-theme \.button-name\{[^}]*text-align:center/);
@@ -550,7 +558,6 @@ test('satellite font size and multiline label measurements feed the radial layou
     assert.equal(overlay.dialog.style.getPropertyValue('--item-label-font-size'), '32px');
     assert.equal(overlay.dialog.style.getPropertyValue('--item-theme-button-width'), '200px');
     assert.equal(overlay.dialog.style.getPropertyValue('--item-theme-button-height'), '105px');
-    assert.equal(overlay.dialog.style.getPropertyValue('--item-theme-button-ratio'), String(200 / 105));
     assert.equal(overlay.dialog.style.getPropertyValue('--ha-card-background'), 'rgb(250, 250, 250)');
     assert.equal(overlay.dialog.style.getPropertyValue('--ha-card-border-radius'), '14px');
     assert.equal(overlay.dialog.style.getPropertyValue('--ha-card-box-shadow'), '0 2px 6px #0003');
