@@ -404,8 +404,9 @@ test('main label layouts center the whole responsive group and preserve the rend
       assert.equal(cardNode.style.getPropertyValue('--main-label-font-size'), `${fontSize}px`);
       assert.equal(card.config.item_label_font_size, fontSize);
       assert.match(css, /\.label-bottom\{[^}]*align-items:center;justify-content:center/);
-      assert.match(css, /:host\(\.main-label-bottom\)\{width:100%;height:100%;min-width:0;min-height:96px\}/);
-      assert.match(css, /\.label-bottom\{width:100%;height:100%;min-height:100%;[^}]*align-items:center;justify-content:center/);
+      assert.match(css, /:host\(\.main-label-bottom\)\{width:100%;min-width:0\}/);
+      assert.doesNotMatch(css, /:host\(\.main-label-bottom\)\{[^}]*height:100%|\.label-bottom\{[^}]*height:100%/);
+      assert.match(css, /\.label-bottom\{width:100%;height:auto;min-height:0;align-items:center;justify-content:center\}/);
       assert.match(css, /\.label-bottom \.main-group\{[^}]*flex-direction:column;align-items:center;justify-content:center;gap:8px/);
       assert.match(css, /\.label-bottom \.name\{[^}]*width:100%;[^}]*text-align:center/);
       assert.match(css, /\.name\{[^}]*overflow-wrap:anywhere/);
@@ -456,6 +457,7 @@ test('theme main button keeps its label inside and explicit font size overrides 
       const cardNode = card.shadowRoot.children[1];
       const css = card.shadowRoot.children[0].textContent;
       assert.equal(card.config.main_button_style, 'theme');
+      assert.equal(cardNode.tagName, 'ha-card');
       assert.equal(cardNode.classList.contains('main-theme'), true);
       assert.equal(card.trigger.classList.contains('theme-button'), true);
       assert.equal(card.buttonName.textContent, 'Main label');
@@ -463,6 +465,7 @@ test('theme main button keeps its label inside and explicit font size overrides 
       assert.equal(cardNode.style.getPropertyValue('--main-label-font-size'), '26px');
       assert.equal(cardNode.style.getPropertyValue('--main-theme-button-width'), '220px');
       assert.equal(cardNode.style.getPropertyValue('--main-theme-button-height'), '110px');
+      assert.equal(cardNode.style.getPropertyValue('--main-theme-button-ratio'), '2');
       assert.match(css, /--ha-card-background/);
       assert.match(css, /--ha-card-border-radius/);
       assert.match(css, /--ha-card-border-width/);
@@ -480,18 +483,25 @@ test('theme main button keeps its label inside and explicit font size overrides 
   });
 });
 
-test('theme buttons use compact content sizing while Orbit remains circular', async () => {
+test('theme dimensions are border-box, unscaled, grid-constrained, and Orbit remains circular', async () => {
   await withGlobals({document: {createElement: tagName => new FakeElement(tagName)}}, async () => {
     const card = new OrbitMenuCard();
     card.setConfig({mode: 'menu', main_button_style: 'theme', item_button_style: 'theme', items: [{name: 'Long\nmultiline label', value: 'item'}]});
     const cardCss = card.shadowRoot.children[0].textContent;
-    assert.match(cardCss, /\.card\.main-theme \.trigger\{min-height:0;padding:8px 12px;gap:4px;flex:0 0 auto\}/);
+    const cardNode = card.shadowRoot.children[1];
+    assert.equal(cardNode.tagName, 'ha-card');
+    assert.equal(cardNode.style.getPropertyValue('--main-theme-button-width'), '180px');
+    assert.equal(cardNode.style.getPropertyValue('--main-theme-button-height'), '90px');
+    assert.equal(cardNode.style.getPropertyValue('--main-theme-button-ratio'), '2');
+    assert.match(cardCss, /ha-card\.card\{[^}]*background:transparent\}/);
+    assert.match(cardCss, /\.card\{[^}]*padding:12px;background:transparent;min-height:96px\}/);
+    assert.match(cardCss, /\.card\.main-theme\{width:100%;min-width:0;min-height:0;padding:0\}/);
+    assert.match(cardCss, /\.card\.main-theme \.trigger\{box-sizing:border-box;width:min\(var\(--main-theme-button-width,180px\),100%\);height:auto;aspect-ratio:var\(--main-theme-button-ratio,2\);min-width:0;min-height:0;max-width:100%;flex:0 0 auto;transform:none/);
+    assert.doesNotMatch(cardCss, /\.card\.main-theme \.trigger\{[^}]*scale\(/);
+    assert.doesNotMatch(cardCss, /:host\(\.main-label-bottom\)\{[^}]*height:100%/);
     assert.match(cardCss, /\.card\.main-theme \.trigger ha-icon\{--mdc-icon-size:20px;width:20px;height:20px\}/);
-    assert.match(cardCss, /\.items \.item\.theme-button\{min-height:0;padding:8px 12px;gap:4px\}/);
+    assert.match(cardCss, /\.items \.item\.theme-button\{box-sizing:border-box;width:min\(var\(--item-theme-button-width,180px\),calc\(100vw - 24px\)\);height:auto;aspect-ratio:var\(--item-theme-button-ratio,2\);min-width:0;min-height:0;max-width:calc\(100vw - 24px\);flex:0 0 auto;padding:8px 12px;gap:4px/);
     assert.match(cardCss, /\.items \.item\.theme-button ha-icon\{--mdc-icon-size:20px;width:20px;height:20px\}/);
-    assert.match(cardCss, /\.card\.main-theme \.trigger\{width:var\(--main-theme-button-width,180px\);height:var\(--main-theme-button-height,90px\);max-width:none;flex:0 0 auto\}/);
-    assert.match(cardCss, /\.items \.item\.theme-button\{width:var\(--item-theme-button-width,180px\);height:var\(--item-theme-button-height,90px\);max-width:none;flex:0 0 auto\}/);
-    assert.match(cardCss, /\.main-theme \.trigger\{[^}]*height:auto/);
     assert.match(cardCss, /\.main-theme \.main-group\{justify-content:center\}/);
     assert.match(cardCss, /\.main-theme \.button-name\{[^}]*text-align:center/);
     assert.match(cardCss, /button\{[^}]*border-radius:50%/);
@@ -540,6 +550,7 @@ test('satellite font size and multiline label measurements feed the radial layou
     assert.equal(overlay.dialog.style.getPropertyValue('--item-label-font-size'), '32px');
     assert.equal(overlay.dialog.style.getPropertyValue('--item-theme-button-width'), '200px');
     assert.equal(overlay.dialog.style.getPropertyValue('--item-theme-button-height'), '105px');
+    assert.equal(overlay.dialog.style.getPropertyValue('--item-theme-button-ratio'), String(200 / 105));
     assert.equal(overlay.dialog.style.getPropertyValue('--ha-card-background'), 'rgb(250, 250, 250)');
     assert.equal(overlay.dialog.style.getPropertyValue('--ha-card-border-radius'), '14px');
     assert.equal(overlay.dialog.style.getPropertyValue('--ha-card-box-shadow'), '0 2px 6px #0003');
