@@ -433,6 +433,23 @@ test('theme main button keeps its label inside and explicit font size overrides 
   });
 });
 
+test('theme buttons use compact content sizing while Orbit remains circular', async () => {
+  await withGlobals({document: {createElement: tagName => new FakeElement(tagName)}}, async () => {
+    const card = new OrbitMenuCard();
+    card.setConfig({mode: 'menu', main_button_style: 'theme', item_button_style: 'theme', items: [{name: 'Long\nmultiline label', value: 'item'}]});
+    const cardCss = card.shadowRoot.children[0].textContent;
+    assert.match(cardCss, /\.card\.main-theme \.trigger\{min-height:0;padding:8px 12px;gap:4px\}/);
+    assert.match(cardCss, /\.card\.main-theme \.trigger ha-icon\{--mdc-icon-size:20px;width:20px;height:20px\}/);
+    assert.match(cardCss, /\.items \.item\.theme-button\{min-height:0;padding:8px 12px;gap:4px\}/);
+    assert.match(cardCss, /\.items \.item\.theme-button ha-icon\{--mdc-icon-size:20px;width:20px;height:20px\}/);
+    assert.match(cardCss, /\.main-theme \.trigger\{[^}]*height:auto/);
+    assert.match(cardCss, /\.main-theme \.main-group\{justify-content:center\}/);
+    assert.match(cardCss, /\.main-theme \.button-name\{[^}]*text-align:center/);
+    assert.match(cardCss, /button\{[^}]*border-radius:50%/);
+    assert.match(cardCss, /\.trigger\{flex:0 0 var\(--size\);width:var\(--size\);height:var\(--size\)\}/);
+  });
+});
+
 test('satellite font size and multiline label measurements feed the radial layout', async () => {
   await withGlobals({
     document: {createElement: tagName => new FakeElement(tagName)},
@@ -466,6 +483,7 @@ test('satellite font size and multiline label measurements feed the radial layou
     assert.equal(overlay.anchor.style.top, '536px');
     assert.match(overlay.shadowRoot.children[0].textContent, /\.item\.theme-button\{[^}]*flex-direction:column/);
     assert.match(overlay.shadowRoot.children[0].textContent, /\.item\.theme-button \.label\{[^}]*var\(--item-label-font-size,var\(--card-primary-font-size,17px\)\)/);
+    assert.match(overlay.shadowRoot.children[0].textContent, /\.item\.theme-button \.label\{[^}]*overflow-wrap:anywhere/);
     assert.deepEqual(overlay.geometry, radialLayout({
       x: 936,
       y: 536,
