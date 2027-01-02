@@ -316,31 +316,44 @@ export function radialLayout({x,y,width,height,count,radius=160,itemSize=60,butt
   const mainBox=mainButtonStyle==='theme'&&buttonBounds?buttonBounds:{width:buttonSize,height:buttonSize};
   const boxes=Array.from({length:count},(_,i)=>itemButtonStyle==='theme'&&itemBounds[i]?itemBounds[i]:{width:boxWidth,height:boxHeight});
   const toward=Math.atan2(height/2-y,width/2-x)*180/Math.PI;
-  const kinds=layout==='auto'?['circle','fan','arc']:[layout];
+  const equalGap=itemButtonStyle==='theme'&&count>1;
+  const kinds=layout!=='auto'?[layout]:equalGap?['circle','free']:['circle','fan','arc'];
   const fits=(p,box)=>p.x-box.width/2>=margin&&p.x+box.width/2<=width-margin&&p.y-box.height/2>=margin&&p.y+box.height/2<=height-margin
     &&(Math.abs(p.x-x)>=(mainBox.width+box.width)/2+12||Math.abs(p.y-y)>=(mainBox.height+box.height)/2+12);
-  const equalGap=itemButtonStyle==='theme'&&count>1;
+  // Contiguous angle ranges at radius r where a button stays on screen and clear of the trigger, widest first.
+  const freeSectors=r=>{
+    const largest={width:Math.max(...boxes.map(box=>box.width)),height:Math.max(...boxes.map(box=>box.height))};
+    const open=Array.from({length:720},(_,i)=>fits({x:x+Math.cos(i*Math.PI/360)*r,y:y+Math.sin(i*Math.PI/360)*r},largest));
+    const blocked=open.indexOf(false),sectors=[];
+    if(blocked<0)return sectors;
+    for(let i=1,first=null;i<=720;i++){
+      if(open[(blocked+i)%720]){first??=i;continue;}
+      if(first!==null)sectors.push({start:((blocked+first)/2+180)%360-180,sweep:(i-1-first)/2});
+      first=null;
+    }
+    return sectors.sort((a,b)=>b.sweep-a.sweep);
+  };
   const usable=(points)=>rectangular
     ?points.every((p,i)=>fits(p,boxes[i]))
       &&points.every((p,i)=>points.slice(i+1).every((q,j)=>Math.abs(p.x-q.x)>=(boxes[i].width+boxes[i+j+1].width)/2+6||Math.abs(p.y-q.y)>=(boxes[i].height+boxes[i+j+1].height)/2+6))
     :points.every(p=>p.x-boxWidth/2>=margin&&p.x+boxWidth/2<=width-margin&&p.y-itemSize/2>=margin&&p.y+boxHeight-itemSize/2<=height-margin)&&points.every((p,i)=>points.slice(i+1).every(q=>Math.abs(p.x-q.x)>=boxWidth+6||Math.abs(p.y-q.y)>=boxHeight+6))&&points.every(p=>Math.hypot(p.x-x,p.y-y)>=(buttonSize+itemSize)/2+12);
   for (const kind of kinds) {
-    for(const span of (kind==='circle'?[360]:kind==='fan'?[180,160]:[90,80,70,60])) {
+    for(const span of (kind==='circle'?[360]:kind==='fan'?[180,160]:kind==='arc'?[90,80,70,60]:[0])) {
     for(let r=radius;r<=Math.max(width,height);r+=12) {
       // Rotate inward without moving the actual trigger anchor.
       const orientations=kind==='circle'?[-90]:Array.from({length:73},(_,i)=>toward+(i===0?0:Math.ceil(i/2)*5*(i%2?1:-1)));
-      for(const center of orientations) {
+      const sectors=kind==='free'?freeSectors(r):orientations.map(center=>({start:kind==='circle'||count===1?center:center-span/2,sweep:span}));
+      for(const {start,sweep} of sectors) {
         const pointAt=degrees=>{const angle=degrees*Math.PI/180;return {x:x+Math.cos(angle)*r,y:y+Math.sin(angle)*r,angle:degrees};};
-        const start=kind==='circle'||count===1?center:center-span/2;
         let angles;
         if(equalGap){
           // Arc ends are fixed, so reject them before the costlier gap search.
-          if(kind!=='circle'&&!(fits(pointAt(start),boxes[0])&&fits(pointAt(start+span),boxes[count-1])))continue;
-          angles=equalGapAngles(start,span,r,boxes,kind==='circle');
+          if(kind!=='circle'&&!(fits(pointAt(start),boxes[0])&&fits(pointAt(start+sweep),boxes[count-1])))continue;
+          angles=equalGapAngles(start,sweep,r,boxes,kind==='circle');
           if(!angles)continue;
-        }else angles=Array.from({length:count},(_,i)=>kind==='circle'?start+i*360/count:count===1?start:start+i*span/(count-1));
+        }else angles=Array.from({length:count},(_,i)=>kind==='circle'?start+i*360/count:count===1?start:start+i*sweep/(count-1));
         const points=angles.map(pointAt);
-        if(usable(points)) return {kind,radius:r,points,anchor:{x,y}};
+        if(usable(points)) return {kind:kind!=='free'?kind:sweep>90?'fan':'arc',radius:r,points,anchor:{x,y}};
       }
     }
   }
