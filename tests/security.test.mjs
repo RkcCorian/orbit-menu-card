@@ -619,6 +619,44 @@ test('satellite font size and multiline label measurements feed the radial layou
   });
 });
 
+test('overlay remeasures the card and trigger when ResizeObserver reports layout changes', async () => {
+  const observers = [];
+  class FakeResizeObserver {
+    constructor(callback) { this.callback = callback; this.targets = []; observers.push(this); }
+    observe(target) { this.targets.push(target); }
+    disconnect() { this.disconnected = true; }
+  }
+  await withGlobals({
+    document: {createElement: tagName => new FakeElement(tagName)},
+    requestAnimationFrame() {},
+    ResizeObserver: FakeResizeObserver,
+    window: {
+      innerWidth: 1000,
+      innerHeight: 800,
+      devicePixelRatio: 1,
+      addEventListener() {},
+      removeEventListener() {},
+      visualViewport: null
+    }
+  }, async () => {
+    const card = new OrbitMenuCard();
+    card.setConfig({mode: 'menu', items: [{name: 'Item', value: 'item'}]});
+    card.trigger.getBoundingClientRect = () => ({x: 100, y: 100, width: 72, height: 72});
+    const overlay = new OrbitOverlay();
+    overlay.drawDecoration = () => {};
+    overlay.open(card);
+
+    assert.deepEqual(observers[0].targets, [card, card.trigger]);
+    let positions = 0;
+    const position = overlay.position.bind(overlay);
+    overlay.position = () => { positions++; position(); };
+    observers[0].callback();
+    assert.equal(positions, 1);
+    await overlay.close(true);
+    assert.equal(observers[0].disconnected, true);
+  });
+});
+
 test('PIN is not a frontend credential, is sent only to HA, and is omitted from events', async () => {
   const config = normalizeConfig({mode: 'pin', entity: 'alarm_control_panel.test'});
   assert.equal(Object.hasOwn(config.pin, 'code'), false);
