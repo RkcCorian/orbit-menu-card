@@ -289,10 +289,10 @@ export function safeUrl(path,external=false,language='en') {
   return url.href;
 }
 // Decoration uses exactly the same anchor, radius and angles as the buttons.
-export function orbitDecoration(geometry,{button_size=72,item_size=60,show_labels=true,itemButtonStyle='orbit',itemBounds=[],itemRadii=[]}={}) {
+export function orbitDecoration(geometry,{button_size=72,item_size=60,show_labels=true,itemButtonStyle='orbit',itemBounds=[],itemRadii=[],itemRects=[],connectorAnchor,anchorRadius=button_size/2}={}) {
   const {anchor,radius,points,kind}=geometry;
   const at=(angle,r)=>({x:anchor.x+Math.cos(angle)*r,y:anchor.y+Math.sin(angle)*r});
-  const angles=points.map(p=>p.angle*Math.PI/180),spokeDots=[],connectors=[],orbitDots=[];
+  const center=connectorAnchor||anchor,spokeDots=[],connectors=[],orbitDots=[];
   const legacyOrbit=itemButtonStyle!=='theme';
   const rayBounds=(bounds,borderRadius,angle)=>{
     const halfWidth=bounds.width/2,halfHeight=bounds.height/2,r=Math.min(Math.max(0,borderRadius),halfWidth,halfHeight),dx=Math.cos(angle),dy=Math.sin(angle),hits=[];
@@ -306,24 +306,25 @@ export function orbitDecoration(geometry,{button_size=72,item_size=60,show_label
     }
     return hits.length?Math.min(...hits):Math.min(halfWidth/Math.abs(dx||1),halfHeight/Math.abs(dy||1));
   };
-  for(let i=0;i<angles.length;i++){
-    const angle=angles[i];
+  for(let i=0;i<points.length;i++){
     if(legacyOrbit){
-      const start=button_size/2+12,end=radius-item_size/2-12,count=Math.max(0,Math.floor((end-start)/9)),dots=[];
+      const angle=points[i].angle*Math.PI/180,start=button_size/2+12,end=radius-item_size/2-12,count=Math.max(0,Math.floor((end-start)/9)),dots=[];
       for(let j=0;j<=count&&end>=start;j++)dots.push(at(angle,count?start+j*(end-start)/count:start));
       connectors.push({start:at(angle,button_size/2),end:at(angle,radius-item_size/2),dots});spokeDots.push(...dots);continue;
     }
-    const mainEdge=button_size/2;
-    const itemBoundsForPoint=itemButtonStyle==='theme'&&itemBounds[i]?itemBounds[i]:{width:item_size,height:item_size};
-    const itemEdge=itemButtonStyle==='theme'?rayBounds(itemBoundsForPoint,itemRadii[i]||0,angle+Math.PI):item_size/2;
-    const startDistance=mainEdge+12,endDistance=Math.hypot(points[i].x-anchor.x,points[i].y-anchor.y)-itemEdge-12;
-    const start=at(angle,mainEdge),end=at(angle,Math.hypot(points[i].x-anchor.x,points[i].y-anchor.y)-itemEdge),dots=[];
+    const bounds=itemRects[i]||{x:points[i].x-(itemBounds[i]?.width||item_size)/2,y:points[i].y-(itemBounds[i]?.height||item_size)/2,width:itemBounds[i]?.width||item_size,height:itemBounds[i]?.height||item_size};
+    const itemCenter={x:bounds.x+bounds.width/2,y:bounds.y+bounds.height/2},dx=itemCenter.x-center.x,dy=itemCenter.y-center.y,distance=Math.hypot(dx,dy);
+    if(!distance){connectors.push({start:center,end:center,dots:[]});continue;}
+    const ux=dx/distance,uy=dy/distance,angle=Math.atan2(dy,dx);
+    const itemEdge=rayBounds(bounds,itemRadii[i]||0,angle+Math.PI),startDistance=anchorRadius+12,endDistance=distance-itemEdge-12;
+    const start={x:center.x+ux*anchorRadius,y:center.y+uy*anchorRadius},end={x:itemCenter.x-ux*itemEdge,y:itemCenter.y-uy*itemEdge},dots=[];
     if(endDistance>=startDistance){
       const count=Math.max(0,Math.floor((endDistance-startDistance)/9));
-      for(let j=0;j<=count;j++)dots.push(at(angle,count?startDistance+j*(endDistance-startDistance)/count:startDistance));
+      for(let j=0;j<=count;j++){const r=count?startDistance+j*(endDistance-startDistance)/count:startDistance;dots.push({x:center.x+ux*r,y:center.y+uy*r});}
     }
     connectors.push({start,end,dots});spokeDots.push(...dots);
   }
+  const angles=points.map(p=>p.angle*Math.PI/180);
   for(let i=0;i<angles.length-(kind==='circle'?0:1);i++){const next=i+1<angles.length?angles[i+1]:angles[0]+2*Math.PI;orbitDots.push(at((angles[i]+next)/2,radius));}
   const labelGaps=show_labels&&itemButtonStyle!=='theme';
   return {arc:{start:kind==='circle'?0:angles[0],end:kind==='circle'?Math.PI*2:angles.at(-1)},connectors,spokeDots:labelGaps?spokeDots.filter(dot=>!points.some(p=>dot.x>=p.x-67&&dot.x<=p.x+67&&dot.y>=p.y+item_size/2+5&&dot.y<=p.y+item_size/2+53)):spokeDots,orbitDots};
@@ -416,14 +417,22 @@ class OrbitOverlay extends Base {
       const order=backward?this.buttons.length-1-i:i,delay=preset==='burst'?0:order*c.animation.stagger;
       const a=b.animate(frames,{duration:c.animation.duration,delay,easing:opening?'cubic-bezier(.18,.8,.25,1)':'ease-in',fill:'both'});this.animations.push(a);
     });
-    const flights=[...this.animations];return Promise.all(flights.map(a=>a.finished.catch(()=>{}))).then(()=>{if(opening)flights.forEach(a=>a.cancel());});
+    const flights=[...this.animations];if(c.item_button_style==='theme'&&flights.length)this.trackDecoration(flights);return Promise.all(flights.map(a=>a.finished.catch(()=>{}))).then(()=>{if(opening)flights.forEach(a=>a.cancel());});
+  }
+  trackDecoration(flights){
+    const redraw=()=>{this.drawDecoration();if(flights.some(animation=>animation.playState==='running'||animation.playState==='pending'))this.decorationFrame=requestAnimationFrame(redraw);};
+    this.decorationFrame=requestAnimationFrame(redraw);
   }
   drawDecoration(){
-    const canvas=element('canvas','orbit');canvas.setAttribute('aria-hidden','true');
-    const ratio=Math.min(window.devicePixelRatio||1,3);canvas.width=Math.ceil(window.innerWidth*ratio);canvas.height=Math.ceil(window.innerHeight*ratio);
-    this.dialog.prepend(canvas);const ctx=canvas.getContext('2d');if(!ctx)return;ctx.scale(ratio,ratio);
-    const c=this.owner.config,renderedBounds=this.buttons.map(button=>{const rect=button.getBoundingClientRect();return {width:rect.width,height:rect.height};}),radii=this.buttons.map(button=>{const style=globalThis.getComputedStyle?.(button),value=style?.borderTopLeftRadius||style?.getPropertyValue('--ha-card-border-radius');const radius=Number.parseFloat(value);return Number.isFinite(radius)?radius:0;});
-    const g=this.geometry,d=orbitDecoration(g,{button_size:c.button_size,item_size:c.item_size,show_labels:c.show_labels,itemButtonStyle:c.item_button_style,itemBounds:renderedBounds,itemRadii:radii});ctx.strokeStyle=this.feedbackState==='success'?'#49d98a':this.feedbackState==='error'?'#ff6675':'#276079';ctx.lineWidth=1.4;ctx.beginPath();ctx.arc(g.anchor.x,g.anchor.y,g.radius,d.arc.start,d.arc.end);ctx.stroke();
+    let canvas=this.dialog.querySelector('.orbit');if(!canvas){canvas=element('canvas','orbit');canvas.setAttribute('aria-hidden','true');this.dialog.prepend(canvas);}
+    const ratio=Math.min(window.devicePixelRatio||1,3),pixelWidth=Math.ceil(window.innerWidth*ratio),pixelHeight=Math.ceil(window.innerHeight*ratio);
+    if(canvas.width!==pixelWidth)canvas.width=pixelWidth;if(canvas.height!==pixelHeight)canvas.height=pixelHeight;
+    const ctx=canvas.getContext('2d');if(!ctx)return;if(ctx.setTransform)ctx.setTransform(ratio,0,0,ratio,0,0);else ctx.scale(ratio,ratio);ctx.clearRect?.(0,0,canvas.width/ratio,canvas.height/ratio);
+    const c=this.owner.config,g=this.geometry,canvasRect=canvas.getBoundingClientRect(),offsetX=canvasRect.left??canvasRect.x??0,offsetY=canvasRect.top??canvasRect.y??0,localGeometry={...g,anchor:{x:g.anchor.x-offsetX,y:g.anchor.y-offsetY},points:g.points.map(point=>({...point,x:point.x-offsetX,y:point.y-offsetY}))};
+    const renderedRects=this.buttons.map(button=>{const rect=button.getBoundingClientRect();return {x:rect.left-offsetX,y:rect.top-offsetY,width:rect.width,height:rect.height};});
+    const radii=this.buttons.map((button,index)=>{const style=globalThis.getComputedStyle?.(button),value=style?.borderTopLeftRadius||style?.getPropertyValue('--ha-card-border-radius'),radius=Number.parseFloat(value),baseWidth=button.offsetWidth||renderedRects[index].width,baseHeight=button.offsetHeight||renderedRects[index].height,scale=Math.min(renderedRects[index].width/baseWidth,renderedRects[index].height/baseHeight);return Number.isFinite(radius)?radius*scale:0;});
+    const anchorRect=this.anchor.getBoundingClientRect(),connectorAnchor={x:anchorRect.left+anchorRect.width/2-offsetX,y:anchorRect.top+anchorRect.height/2-offsetY};
+    const d=orbitDecoration(localGeometry,{button_size:c.button_size,item_size:c.item_size,show_labels:c.show_labels,itemButtonStyle:c.item_button_style,itemRects:renderedRects,itemRadii:radii,connectorAnchor,anchorRadius:anchorRect.width/2});ctx.strokeStyle=this.feedbackState==='success'?'#49d98a':this.feedbackState==='error'?'#ff6675':'#276079';ctx.lineWidth=1.4;ctx.beginPath();ctx.arc(localGeometry.anchor.x,localGeometry.anchor.y,g.radius,d.arc.start,d.arc.end);ctx.stroke();
     ctx.fillStyle=this.feedbackState==='success'?'#49d98a':this.feedbackState==='error'?'#ff6675':'#48c7ef';for(const dot of d.spokeDots){ctx.beginPath();ctx.arc(dot.x,dot.y,1.7,0,Math.PI*2);ctx.fill();}
     for(const dot of d.orbitDots){ctx.beginPath();ctx.arc(dot.x,dot.y,3.2,0,Math.PI*2);ctx.fill();}
   }
@@ -443,7 +452,7 @@ if(!['ArrowRight','ArrowLeft','ArrowUp','ArrowDown','Home','End'].includes(e.key
   refreshLanguage(){this.dialog.setAttribute('aria-label',this.owner.config.name);this.anchor.setAttribute('aria-label',translate(this.owner.language,'closeMenu'));if(this.pinField){this.renderPin();this.position();}if(this.statusKey)this.showMessage(this.statusKey,this.statusValues);}
   busy(flag){this.buttons?.forEach(b=>b.disabled=flag);}
   async close(immediate=false){if(this.closing)return;this.closing=true;const flight=immediate?Promise.resolve():this.play(false);this.dialog?.classList.add('leaving');if(!immediate)await flight;this.animations?.forEach(a=>a.cancel());this.dialog?.close();this.cleanup();const owner=this.owner;const active=owner.overlay===this;this.remove();if(active){owner.overlay=null;owner.trigger.classList.remove('hidden');owner.trigger.setAttribute('aria-expanded','false');if(owner.isConnected)owner.trigger.focus();}}
-  cleanup(){if(this.owner?.config.mode==='pin'){this.owner.pending=false;this.owner.update();}clearTimeout(this.pinTimer);clearTimeout(this.feedbackTimer);this.feedbackResolve?.();this.audio?.close().catch(()=>{});this.code='';this.renderPin();this.animations?.forEach(a=>a.cancel());this.resizeObserver?.disconnect();window.removeEventListener('resize',this.resize);window.visualViewport?.removeEventListener('resize',this.resize);}
+  cleanup(){if(this.owner?.config.mode==='pin'){this.owner.pending=false;this.owner.update();}clearTimeout(this.pinTimer);clearTimeout(this.feedbackTimer);this.feedbackResolve?.();this.audio?.close().catch(()=>{});this.code='';this.renderPin();this.animations?.forEach(a=>a.cancel());if(this.decorationFrame!==undefined)cancelAnimationFrame(this.decorationFrame);this.resizeObserver?.disconnect();window.removeEventListener('resize',this.resize);window.visualViewport?.removeEventListener('resize',this.resize);}
   disconnectedCallback(){this.cleanup();if(this.owner?.overlay===this&&this.owner?.trigger){this.owner.trigger.classList.remove('hidden');this.owner.trigger.setAttribute('aria-expanded','false');}if(this.owner?.overlay===this)this.owner.overlay=null;}
 }
 export class OrbitMenuCard extends Base {

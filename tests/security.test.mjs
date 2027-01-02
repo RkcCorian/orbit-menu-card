@@ -657,6 +657,70 @@ test('overlay remeasures the card and trigger when ResizeObserver reports layout
   });
 });
 
+test('theme connector canvas converts rendered viewport bounds to CSS pixels at device scale', async () => {
+  const arcs = [], transforms = [];
+  const context = {
+    setTransform: (...values) => transforms.push(values),
+    clearRect() {},
+    beginPath() {},
+    arc: (...values) => arcs.push(values),
+    stroke() {},
+    fill() {}
+  };
+  await withGlobals({
+    document: {
+      createElement(tagName) {
+        const element = new FakeElement(tagName);
+        if (tagName === 'canvas') {
+          element.getContext = () => context;
+          element.getBoundingClientRect = () => ({x: 20, y: 30, left: 20, top: 30, width: 800, height: 600});
+        }
+        return element;
+      }
+    },
+    getComputedStyle: () => ({borderTopLeftRadius: '10px', getPropertyValue: () => ''}),
+    window: {innerWidth: 800, innerHeight: 600, devicePixelRatio: 2}
+  }, () => {
+    const overlay = new OrbitOverlay();
+    overlay.owner = {config: {button_size: 72, item_size: 60, show_labels: true, item_button_style: 'theme'}};
+    overlay.dialog = new FakeElement('dialog');
+    overlay.geometry = {anchor: {x: 136, y: 136}, radius: 200, kind: 'arc', points: [{x: 400, y: 136, angle: 0}]};
+    overlay.anchor = new FakeElement('button');
+    overlay.anchor._rect = {x: 100, y: 100, left: 100, top: 100, width: 72, height: 72};
+    const button = new FakeElement('button');
+    button.classList.add('theme-button');
+    button._rect = {x: 310, y: 96, left: 310, top: 96, width: 180, height: 80};
+    overlay.buttons = [button];
+    overlay.drawDecoration();
+
+    assert.deepEqual(transforms[0], [2, 0, 0, 2, 0, 0]);
+    assert.deepEqual([overlay.dialog.children[0].width, overlay.dialog.children[0].height], [1600, 1200]);
+    const connectorDots = arcs.filter(([, , radius]) => radius === 1.7);
+    assert.ok(connectorDots.length > 0);
+    const lastDot = connectorDots.at(-1);
+    assert.ok(lastDot[0] + lastDot[2] <= 310 - 20 + 1e-8);
+    assert.ok(Math.abs(lastDot[1] - (136 - 30)) < 1e-8);
+  });
+});
+
+test('theme connector canvas redraws throughout active opening and closing flights', async () => {
+  const frames = [];
+  await withGlobals({
+    requestAnimationFrame(callback) { frames.push(callback); return frames.length; }
+  }, () => {
+    const overlay = new OrbitOverlay();
+    let redraws = 0;
+    overlay.drawDecoration = () => { redraws++; };
+    const animation = {playState: 'running'};
+    overlay.trackDecoration([animation]);
+    frames.shift()();
+    animation.playState = 'finished';
+    frames.shift()();
+    assert.equal(redraws, 2);
+    assert.equal(frames.length, 0);
+  });
+});
+
 test('PIN is not a frontend credential, is sent only to HA, and is omitted from events', async () => {
   const config = normalizeConfig({mode: 'pin', entity: 'alarm_control_panel.test'});
   assert.equal(Object.hasOwn(config.pin, 'code'), false);
