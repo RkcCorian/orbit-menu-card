@@ -75,6 +75,8 @@ For repeated actions use `mode: menu-open` with the same `items` format. All thr
 |---|---|---|
 | `mode` | `menu` | `select`, `menu`, `menu-open` |
 | `main_label_position` | `right` | `right`, `bottom` |
+| `main_button_style` | `orbit` | `orbit`, `theme` |
+| `item_button_style` | `orbit` | `orbit`, `theme` |
 | `main_label_font_size` | 18 | 8–40 px |
 | `item_label_font_size` | 17 | 8–40 px |
 | `layout` | `auto` | `auto`, `circle`, `fan`, `arc` |
@@ -98,6 +100,18 @@ For repeated actions use `mode: menu-open` with the same `items` format. All thr
 main_label_font_size: 16
 item_label_font_size: 14
 ```
+
+`main_button_style` and `item_button_style` independently select the existing circular `orbit` appearance or a rounded rectangular `theme` appearance. Theme buttons put their icon above the label inside the button and use Home Assistant theme variables for the background, radius, border, shadow, icon color, and typography (`--ha-card-background`, `--ha-card-border-radius`, `--ha-card-border-width`, `--ha-card-box-shadow`, `--icon-color`, `--card-primary-font-size`, and `--card-primary-font-weight`). CSS fallbacks are used when a theme does not define a variable. Explicit label font size options override the theme typography size; when omitted, theme buttons use the theme's primary font size. The `main_label_position` option is retained; in theme style the label remains inside the button, and `bottom` centers that complete button in the card.
+
+```yaml
+main_button_style: theme
+item_button_style: theme
+main_label_position: bottom
+main_label_font_size: 20
+item_label_font_size: 16
+```
+
+Theme button dimensions respond to their content and available viewport space. The radial layout measures rectangular button bounds and increases spacing to avoid collisions; unusually long labels or many large buttons can still exceed the available space, in which case reduce button sizes, label sizes, or item count. `show_labels: false` continues to hide satellite labels.
 
 Right layout:
 ```yaml

@@ -44,7 +44,16 @@ class FakeElement {
   querySelector(selector) { return this.children.find(node => node.className === selector.slice(1)) || null; }
   querySelectorAll() { return []; }
   get scrollHeight() { return this._textContent ? 21 * this._textContent.split('\n').length : 0; }
-  getBoundingClientRect() { return {x: 900, y: 500, width: 72, height: 72}; }
+  getBoundingClientRect() {
+    if (this._rect) return this._rect;
+    if (this.classList.contains('theme-button')) {
+      const label = this.children.find(node => node.className === 'label' || node.className === 'button-name');
+      return {x: 900, y: 500, width: 150, height: 70 + (label?.scrollHeight || 0)};
+    }
+    return {x: 900, y: 500, width: 72, height: 72};
+  }
+  get offsetWidth() { return this.getBoundingClientRect().width; }
+  get offsetHeight() { return this.getBoundingClientRect().height; }
   getContext() {
     return {scale() {}, beginPath() {}, arc() {}, stroke() {}, fill() {}};
   }
@@ -251,6 +260,39 @@ test('editor persists main label position and exposes the localized choices', as
   });
 });
 
+test('editor persists independent button styles and explains theme labels in both languages', async () => {
+  await withGlobals({document: {createElement: tagName => new FakeElement(tagName)}}, async () => {
+    for (const [language, mainText, itemText] of [
+      ['en', 'Main button style', 'Menu button style'],
+      ['de', 'Stil des Hauptbuttons', 'Stil der Menübuttons']
+    ]) {
+      const editor = new OrbitEditor();
+      editor.hass = {locale: {language}};
+      editor.setConfig({mode: 'menu', items: [{name: 'Custom', value: 'custom'}]});
+      const selectFor = text => {
+        const label = flattenNodes(editor.shadowRoot).find(node => node.textContent === text);
+        assert.ok(label);
+        return label.children.find(node => node.tagName === 'select');
+      };
+      const mainSelect = selectFor(mainText), itemSelect = selectFor(itemText);
+      assert.deepEqual(mainSelect.children.map(option => [option.value, option.textContent]), [
+        ['orbit', 'Orbit'], ['theme', 'Theme Button']
+      ]);
+      assert.deepEqual(itemSelect.children.map(option => [option.value, option.textContent]), [
+        ['orbit', 'Orbit'], ['theme', 'Theme Button']
+      ]);
+      assert.match(mainSelect.parentNode?.title || flattenNodes(editor.shadowRoot).find(node => node.children.includes(mainSelect)).title, /inside the button|innerhalb der Schaltfläche/);
+      mainSelect.value = 'theme';
+      mainSelect.listeners.get('change')();
+      assert.equal(editor.lastEvent.detail.config.main_button_style, 'theme');
+      itemSelect.value = 'theme';
+      itemSelect.listeners.get('change')();
+      assert.equal(editor.lastEvent.detail.config.main_button_style, 'theme');
+      assert.equal(editor.lastEvent.detail.config.item_button_style, 'theme');
+    }
+  });
+});
+
 test('editor exposes effective independent font sizes and rejects invalid values', async () => {
   await withGlobals({document: {createElement: tagName => new FakeElement(tagName)}}, async () => {
     for (const [language, mainText, itemText] of [
@@ -348,9 +390,46 @@ test('main label layouts center the whole responsive group and preserve the rend
     const rightNode = right.shadowRoot.children[1];
     assert.equal(right.config.main_label_position, 'right');
     assert.equal(rightNode.classList.contains('label-right'), true);
-    assert.equal(rightNode.style.getPropertyValue('--main-label-font-size'), '18px');
+    assert.equal(rightNode.style.getPropertyValue('--main-label-font-size'), '');
     assert.match(right.shadowRoot.children[0].textContent, /\.label-right \.main-group\{flex-direction:row\}/);
     assert.match(right.shadowRoot.children[0].textContent, /\.label-right \.name\{flex:1;text-align:left\}/);
+  });
+});
+
+test('theme main button keeps its label inside and explicit font size overrides theme typography', async () => {
+  await withGlobals({document: {createElement: tagName => new FakeElement(tagName)}}, async () => {
+    for (const position of ['right', 'bottom']) {
+      const card = new OrbitMenuCard();
+      card.setConfig({
+        mode: 'menu',
+        main_button_style: 'theme',
+        main_label_position: position,
+        main_label_font_size: 26,
+        name: 'Main label',
+        items: [{name: 'Item', value: 'item'}]
+      });
+      const cardNode = card.shadowRoot.children[1];
+      const css = card.shadowRoot.children[0].textContent;
+      assert.equal(card.config.main_button_style, 'theme');
+      assert.equal(cardNode.classList.contains('main-theme'), true);
+      assert.equal(card.trigger.classList.contains('theme-button'), true);
+      assert.equal(card.buttonName.textContent, 'Main label');
+      assert.equal(card.label.textContent, '');
+      assert.equal(cardNode.style.getPropertyValue('--main-label-font-size'), '26px');
+      assert.match(css, /--ha-card-background/);
+      assert.match(css, /--ha-card-border-radius/);
+      assert.match(css, /--ha-card-border-width/);
+      assert.match(css, /--ha-card-box-shadow/);
+      assert.match(css, /--icon-color/);
+      assert.match(css, /--card-primary-font-size/);
+      assert.match(css, /--card-primary-font-weight/);
+      assert.match(css, /\.main-theme \.button-name\{[^}]*var\(--main-label-font-size,var\(--card-primary-font-size,18px\)\)/);
+    }
+    const orbit = new OrbitMenuCard();
+    orbit.setConfig({mode: 'menu', items: [{name: 'Item', value: 'item'}]});
+    assert.equal(orbit.trigger.classList.contains('theme-button'), false);
+    assert.equal(orbit.label.textContent, 'Menu');
+    assert.equal(orbit.shadowRoot.children[1].style.getPropertyValue('--main-label-font-size'), '');
   });
 });
 
@@ -373,14 +452,20 @@ test('satellite font size and multiline label measurements feed the radial layou
       name: index === 0 ? 'First line\nSecond line' : `Menu item ${index}`,
       value: String(index)
     }));
-    card.setConfig({mode: 'menu', item_label_font_size: 32, items});
-    card.trigger.getBoundingClientRect = () => ({x: 900, y: 500, width: 72, height: 72});
+    card.setConfig({mode: 'menu', main_button_style: 'theme', item_button_style: 'theme', item_label_font_size: 32, items});
+    card.trigger.getBoundingClientRect = () => ({x: 856, y: 476, width: 160, height: 120});
     const overlay = new OrbitOverlay();
     overlay.drawDecoration = () => {};
     overlay.open(card);
 
     assert.equal(overlay.dialog.style.getPropertyValue('--item-label-font-size'), '32px');
+    assert.ok(overlay.buttons.every(button => button.classList.contains('theme-button')));
     assert.equal(overlay.buttons[0].querySelector('.label').scrollHeight, 42);
+    assert.deepEqual(overlay.origin, {x: 936, y: 536});
+    assert.equal(overlay.anchor.style.left, '936px');
+    assert.equal(overlay.anchor.style.top, '536px');
+    assert.match(overlay.shadowRoot.children[0].textContent, /\.item\.theme-button\{[^}]*flex-direction:column/);
+    assert.match(overlay.shadowRoot.children[0].textContent, /\.item\.theme-button \.label\{[^}]*var\(--item-label-font-size,var\(--card-primary-font-size,17px\)\)/);
     assert.deepEqual(overlay.geometry, radialLayout({
       x: 936,
       y: 536,
@@ -390,6 +475,10 @@ test('satellite font size and multiline label measurements feed the radial layou
       radius: 160,
       itemSize: 60,
       buttonSize: 72,
+      buttonBounds: {width: 160, height: 120},
+      itemBounds: overlay.buttons.map(button => ({width: button.offsetWidth, height: button.offsetHeight})),
+      mainButtonStyle: 'theme',
+      itemButtonStyle: 'theme',
       labels: true,
       labelHeights: overlay.buttons.map(button => button.querySelector('.label')?.scrollHeight || 0),
       layout: 'auto',
