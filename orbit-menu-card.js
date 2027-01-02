@@ -45,6 +45,23 @@ export const TRANSLATIONS = {
     serviceFormat: 'Specify domain.service',
     actionUnsupported: 'Unsupported action: {action}',
     editor: {
+      sectionGeneral: 'General',
+      sectionMainButton: 'Main button',
+      sectionMenuButtons: 'Menu buttons',
+      sectionMenuItems: 'Menu items',
+      sectionLayoutPosition: 'Layout & position',
+      sectionAnimations: 'Animations',
+      sectionBackgroundEffects: 'Background & effects',
+      sectionPinAlarm: 'PIN & alarm',
+      expandSection: 'Expand {section}',
+      collapseSection: 'Collapse {section}',
+      fieldCardName: 'Card name',
+      fieldMainIcon: 'Main icon',
+      fieldOperatingMode: 'Operating mode',
+      fieldMainEntity: 'Main entity',
+      fieldAlarmEntity: 'Alarm entity',
+      fieldSelected: 'Initial selection',
+      selectedHint: 'Initial value for local select mode when no entity is configured.',
       sectionSettings: 'Menu settings',
       sectionPin: 'PIN options',
       sectionItems: 'Items and actions',
@@ -90,7 +107,7 @@ export const TRANSLATIONS = {
       invalidJson: 'Invalid JSON. Check the items and actions syntax.',
       autoSubmitHint: 'Submit as soon as the configured number of digits is entered.',
       soundHint: 'Play a short sound after PIN feedback.',
-      labelsHint: 'Show each item name below its icon.',
+      labelsHint: 'Show each menu item name with its icon.',
       nameHint: 'This is the card’s main button label.',
       mode: {select: 'Select', menu: 'Menu and close', 'menu-open': 'Menu stays open', pin: 'Alarm PIN'},
       layout: {auto: 'Automatic', circle: 'Circle', fan: 'Fan', arc: 'Arc'},
@@ -142,6 +159,23 @@ export const TRANSLATIONS = {
     serviceFormat: 'Gib domain.service an',
     actionUnsupported: 'Nicht unterstützte Aktion: {action}',
     editor: {
+      sectionGeneral: 'Allgemein',
+      sectionMainButton: 'Hauptschaltfläche',
+      sectionMenuButtons: 'Menüschaltflächen',
+      sectionMenuItems: 'Menüpunkte',
+      sectionLayoutPosition: 'Anordnung & Position',
+      sectionAnimations: 'Animationen',
+      sectionBackgroundEffects: 'Hintergrund & Effekte',
+      sectionPinAlarm: 'PIN & Alarm',
+      expandSection: 'Abschnitt {section} ausklappen',
+      collapseSection: 'Abschnitt {section} einklappen',
+      fieldCardName: 'Kartenname',
+      fieldMainIcon: 'Hauptsymbol',
+      fieldOperatingMode: 'Betriebsmodus',
+      fieldMainEntity: 'Selektor-Entität',
+      fieldAlarmEntity: 'Alarm-Entität',
+      fieldSelected: 'Anfangsauswahl',
+      selectedHint: 'Anfangswert im lokalen Auswahlmodus ohne konfigurierte Entität.',
       sectionSettings: 'Menüeinstellungen',
       sectionPin: 'PIN-Optionen',
       sectionItems: 'Menüpunkte und Aktionen',
@@ -187,7 +221,7 @@ export const TRANSLATIONS = {
       invalidJson: 'Ungültiges JSON. Prüfe die Syntax der Menüpunkte und Aktionen.',
       autoSubmitHint: 'Senden, sobald die konfigurierte Anzahl an Ziffern eingegeben wurde.',
       soundHint: 'Kurzer Signalton nach der PIN-Rückmeldung.',
-      labelsHint: 'Den Namen jedes Menüpunktes unter dem Symbol anzeigen.',
+      labelsHint: 'Den Namen jedes Menüpunktes zusammen mit dem Symbol anzeigen.',
       nameHint: 'Dieser Name wird unter der Hauptschaltfläche angezeigt.',
       mode: {select: 'Auswahl', menu: 'Menü mit Schließen', 'menu-open': 'Menü bleibt geöffnet', pin: 'Alarm-PIN'},
       layout: {auto: 'Automatisch', circle: 'Kreis', fan: 'Fächer', arc: 'Bogen'},
@@ -511,33 +545,117 @@ export class OrbitMenuCard extends Base {
   getCardSize(){return 1;}
 }
 class OrbitMenuEditor extends Base {
-  constructor(){super();this.attachShadow({mode:'open'});this.language='en';}
-  setConfig(config){this.config=structuredClone(config);this.render();}
-  set hass(h){const language=detectLanguage(h);if(language!==this.language){this.language=language;this.render();}this._hass=h;}
-  render(){if(!this.config)return;const tr=(key,values)=>translate(this.language,`editor.${key}`,values);this.shadowRoot.replaceChildren(element('style','',`:host{display:block}h3{margin:24px 0 8px;color:var(--primary-text-color)}label{display:flex;flex-direction:column;gap:8px;margin:16px 0;color:var(--primary-text-color);font:inherit}input,select,textarea{font:inherit;padding:10px;color:var(--primary-text-color);background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:8px}textarea{min-height:220px;font-family:monospace}.hint{color:var(--secondary-text-color);font-size:14px}.error{color:var(--error-color,#ffbd44)}`));
-    const controls=[
-      ['name','fieldName','text','nameHint'],['main_label_position','fieldMainLabelPosition','select',['right','bottom']],['main_button_style','fieldMainButtonStyle','select',['orbit','theme'],'mainButtonStyleHint'],['item_button_style','fieldItemButtonStyle','select',['orbit','theme'],'itemButtonStyleHint'],['main_theme_button_width','fieldMainThemeButtonWidth','number'],['main_theme_button_height','fieldMainThemeButtonHeight','number'],['item_theme_button_width','fieldItemThemeButtonWidth','number'],['item_theme_button_height','fieldItemThemeButtonHeight','number'],['main_label_font_size','fieldMainLabelFontSize','number'],['item_label_font_size','fieldItemLabelFontSize','number'],['icon','fieldIcon','text'],['mode','fieldMode','select',['select','menu','menu-open','pin']],['layout','fieldLayout','select',['auto','circle','fan','arc']],['entity','fieldEntity','text'],
-      ['menu_position.preset','fieldPosition','select',['trigger','center','top-left','top-right','bottom-left','bottom-right','custom']],['menu_position.x','fieldX','number'],['menu_position.y','fieldY','number'],
-      ['radius','fieldRadius','number'],['button_size','fieldButtonSize','number'],['item_size','fieldItemSize','number'],['backdrop.opacity','fieldOpacity','number'],['backdrop.blur','fieldBlur','number'],
-      ['animation.open','fieldOpenAnimation','select',['burst','clockwise','counterclockwise','spiral-clockwise','spiral-counterclockwise']],['animation.close','fieldCloseAnimation','select',['reverse','burst','clockwise','counterclockwise','spiral-clockwise','spiral-counterclockwise']],['animation.duration','fieldDuration','number'],['animation.stagger','fieldStagger','number'],
-      ['pin.length','fieldPinLength','number'],['pin.icons.locked','fieldPinLocked','text'],['pin.icons.unlocked','fieldPinUnlocked','text'],['pin.icons.unavailable','fieldPinUnavailable','text']
+  constructor(){super();this.attachShadow({mode:'open'});this.language='en';this.expandedSections=new Set(['general']);}
+  setConfig(config){this.rememberExpandedSections();this.config=structuredClone(config);this.render();}
+  set hass(h){const language=detectLanguage(h);if(language!==this.language){this.rememberExpandedSections();this.language=language;this.render();}this._hass=h;}
+  rememberExpandedSections(){for(const section of this.sectionElements||[]){if(section.details.open)this.expandedSections.add(section.id);else this.expandedSections.delete(section.id);}}
+  pathValue(object,path){return path.split('.').reduce((value,key)=>value?.[key],object);}
+  render(){
+    if(!this.config)return;
+    const tr=(key,values)=>translate(this.language,`editor.${key}`,values);
+    const css=`:host{display:block;min-width:0;color:var(--primary-text-color)}.sections{display:grid;gap:12px}details{min-width:0;border:1px solid var(--divider-color);border-radius:var(--ha-card-border-radius,8px);background:var(--ha-card-background,var(--card-background-color,transparent));overflow:hidden}summary{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:48px;padding:12px 16px;cursor:pointer;list-style:none;font-weight:600;touch-action:manipulation}summary::-webkit-details-marker{display:none}summary::after{content:'+';font-size:20px;line-height:1}details[open] summary::after{content:'-'}summary:focus-visible{outline:2px solid var(--primary-color,currentColor);outline-offset:-3px}.section-content{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:0 16px;padding:0 16px 12px}label{display:flex;flex-direction:column;gap:8px;min-width:0;margin:12px 0;color:var(--primary-text-color);font:inherit}input:not([type=checkbox]),select,textarea{box-sizing:border-box;width:100%;min-width:0;font:inherit;padding:10px;color:var(--primary-text-color);background:var(--card-background-color,transparent);border:1px solid var(--divider-color);border-radius:8px}input[type=checkbox]{width:22px;height:22px;accent-color:var(--primary-color);cursor:pointer}textarea{grid-column:1/-1;min-height:220px;font-family:monospace}.hint{color:var(--secondary-text-color);font-size:14px}.error{margin-top:12px;color:var(--error-color,#ffbd44)}[hidden]{display:none!important}@media(max-width:520px){.section-content{grid-template-columns:minmax(0,1fr);padding-right:12px;padding-left:12px}summary{padding:12px}}`;
+    this.defaults=normalizeConfig(this.config,this.language);this.fields=[];this.sectionElements=[];
+    const sections=element('div','sections');this.shadowRoot.replaceChildren(element('style','',css),sections);
+    const sectionSpecs=[
+      {id:'general',title:'sectionGeneral',fields:[
+        {path:'name',label:'fieldCardName',type:'text',hint:'nameHint'},
+        {path:'icon',label:'fieldMainIcon',type:'text'},
+        {path:'mode',label:'fieldOperatingMode',type:'select',options:['select','menu','menu-open','pin'],group:'mode'},
+        {path:'entity',label:'fieldMainEntity',type:'text',modes:['select']},
+        {path:'selected',label:'fieldSelected',type:'text',modes:['select'],hint:'selectedHint'}
+      ]},
+      {id:'main-button',title:'sectionMainButton',fields:[
+        {path:'main_button_style',label:'fieldMainButtonStyle',type:'select',options:['orbit','theme'],group:'buttonStyle',hint:'mainButtonStyleHint'},
+        {path:'main_label_position',label:'fieldMainLabelPosition',type:'select',options:['right','bottom'],group:'mainLabelPosition'},
+        {path:'main_label_font_size',label:'fieldMainLabelFontSize',type:'number'},
+        {path:'button_size',label:'fieldButtonSize',type:'number',style:{path:'main_button_style',value:'orbit'}},
+        {path:'main_theme_button_width',label:'fieldMainThemeButtonWidth',type:'number',style:{path:'main_button_style',value:'theme'}},
+        {path:'main_theme_button_height',label:'fieldMainThemeButtonHeight',type:'number',style:{path:'main_button_style',value:'theme'}}
+      ]},
+      {id:'menu-buttons',title:'sectionMenuButtons',fields:[
+        {path:'item_button_style',label:'fieldItemButtonStyle',type:'select',options:['orbit','theme'],group:'buttonStyle',hint:'itemButtonStyleHint'},
+        {path:'item_label_font_size',label:'fieldItemLabelFontSize',type:'number',modes:['select','menu','menu-open']},
+        {path:'item_size',label:'fieldItemSize',type:'number',style:{path:'item_button_style',value:'orbit'}},
+        {path:'item_theme_button_width',label:'fieldItemThemeButtonWidth',type:'number',style:{path:'item_button_style',value:'theme'}},
+        {path:'item_theme_button_height',label:'fieldItemThemeButtonHeight',type:'number',style:{path:'item_button_style',value:'theme'}},
+        {path:'show_labels',label:'fieldLabels',type:'checkbox',hint:'labelsHint',modes:['select','menu','menu-open']}
+      ]},
+      {id:'menu-items',title:'sectionMenuItems',modes:['select','menu','menu-open'],items:true},
+      {id:'layout-position',title:'sectionLayoutPosition',fields:[
+        {path:'layout',label:'fieldLayout',type:'select',options:['auto','circle','fan','arc'],group:'layout'},
+        {path:'radius',label:'fieldRadius',type:'number'},
+        {path:'menu_position.preset',label:'fieldPosition',type:'select',options:['trigger','center','top-left','top-right','bottom-left','bottom-right','custom'],group:'position'},
+        {path:'menu_position.x',label:'fieldX',type:'number',position:'custom'},
+        {path:'menu_position.y',label:'fieldY',type:'number',position:'custom'}
+      ]},
+      {id:'animations',title:'sectionAnimations',fields:[
+        {path:'animation.open',label:'fieldOpenAnimation',type:'select',options:['burst','clockwise','counterclockwise','spiral-clockwise','spiral-counterclockwise'],group:'animation'},
+        {path:'animation.close',label:'fieldCloseAnimation',type:'select',options:['reverse','burst','clockwise','counterclockwise','spiral-clockwise','spiral-counterclockwise'],group:'animation'},
+        {path:'animation.duration',label:'fieldDuration',type:'number'},
+        {path:'animation.stagger',label:'fieldStagger',type:'number'}
+      ]},
+      {id:'background-effects',title:'sectionBackgroundEffects',fields:[
+        {path:'backdrop.opacity',label:'fieldOpacity',type:'number'},
+        {path:'backdrop.blur',label:'fieldBlur',type:'number'}
+      ]},
+      {id:'pin-alarm',title:'sectionPinAlarm',modes:['pin'],fields:[
+        {path:'entity',label:'fieldAlarmEntity',type:'text'},
+        {path:'pin.length',label:'fieldPinLength',type:'number'},
+        {path:'pin.icons.locked',label:'fieldPinLocked',type:'text'},
+        {path:'pin.icons.unlocked',label:'fieldPinUnlocked',type:'text'},
+        {path:'pin.icons.unavailable',label:'fieldPinUnavailable',type:'text'},
+        {path:'pin.auto_submit',label:'fieldAutoSubmit',type:'checkbox',hint:'autoSubmitHint'},
+        {path:'pin.sound',label:'fieldSound',type:'checkbox',hint:'soundHint'}
+      ]}
     ];
-    const defaults=normalizeConfig(this.config,this.language),category={menu:'sectionSettings',pin:'sectionPin'};
-    let activeSection='';
-    for(const [path,labelKey,type,options,hintKey] of controls){const section=path.startsWith('pin.')?'pin':'menu';if(section!==activeSection){activeSection=section;this.shadowRoot.append(element('h3','',tr(category[section])));}
-      const label=element('label','',tr(labelKey));const input=element(type==='select'?'select':'input');if(type!=='select')input.type=type;
-      if(options)for(const value of options){const optionGroup=path==='main_label_position'?'mainLabelPosition':path.endsWith('_button_style')?'buttonStyle':path==='mode'?'mode':path==='layout'?'layout':path==='menu_position.preset'?'position':'animation';const o=element('option','',tr(`${optionGroup}.${value}`));o.value=value;input.append(o);}
-      const get=(object)=>path.split('.').reduce((a,b)=>a?.[b],object);input.value=get(this.config)??get(defaults)??'';if(type==='number'){input.step=['main_label_font_size','item_label_font_size'].includes(path)?'.5':path==='backdrop.opacity'?'.05':'1';if(['main_label_font_size','item_label_font_size'].includes(path)){input.min='8';input.max='40';}if(path.endsWith('_theme_button_width')){input.min='80';input.max='480';}if(path.endsWith('_theme_button_height')){input.min='40';input.max='320';}}
-      if(hintKey){input.title=tr(hintKey);label.title=tr(hintKey);label.append(element('span','hint',tr(hintKey)));}
-      input.addEventListener('change',()=>{const next=structuredClone(this.config);const keys=path.split('.');let target=next;for(const k of keys.slice(0,-1))target=target[k]??={};target[keys.at(-1)]=type==='number'?Number(input.value):input.value;if(path==='entity'&&!input.value)delete next.entity;this.emit(next);});label.append(input);this.shadowRoot.append(label);
+    for(const spec of sectionSpecs){
+      const details=element('details','editor-section');details.dataset.section=spec.id;details.open=this.expandedSections.has(spec.id);
+      const title=tr(spec.title),summary=element('summary','',title);summary.setAttribute('aria-expanded',String(details.open));summary.setAttribute('aria-label',tr(details.open?'collapseSection':'expandSection',{section:title}));
+      const content=element('div','section-content');details.append(summary,content);details.addEventListener('toggle',()=>{if(details.open)this.expandedSections.add(spec.id);else this.expandedSections.delete(spec.id);summary.setAttribute('aria-expanded',String(details.open));summary.setAttribute('aria-label',tr(details.open?'collapseSection':'expandSection',{section:title}));});
+      if(spec.items)this.renderItemsField(content,tr);for(const field of spec.fields||[])this.renderField(content,field,tr);
+      this.sectionElements.push({id:spec.id,details,modes:spec.modes});sections.append(details);
     }
-    for(const [key,labelKey,hintKey] of [['auto_submit','fieldAutoSubmit','autoSubmitHint'],['sound','fieldSound','soundHint']]){const label=element('label','',tr(labelKey)),input=element('input');input.type='checkbox';input.checked=defaults.pin[key];label.title=tr(hintKey);label.append(element('span','hint',tr(hintKey)));input.addEventListener('change',()=>this.emit({...this.config,pin:{...this.config.pin,[key]:input.checked}}));label.append(input);this.shadowRoot.append(label);}
-    this.shadowRoot.append(element('h3','',tr('sectionItems')));
-    const labels=element('label','',tr('fieldLabels')),check=element('input');check.type='checkbox';check.checked=this.config.show_labels!==false;labels.title=tr('labelsHint');labels.append(element('span','hint',tr('labelsHint')));check.addEventListener('change',()=>this.emit({...this.config,show_labels:check.checked}));labels.append(check);this.shadowRoot.append(labels);
-    const itemLabel=element('label','',tr('fieldItems')),textarea=element('textarea');textarea.value=JSON.stringify(this.config.items??defaults.items,null,2);textarea.setAttribute('aria-label',tr('fieldItems'));textarea.title=tr('fieldItemsHint');itemLabel.title=tr('fieldItemsHint');itemLabel.append(element('span','hint',tr('fieldItemsHint')));textarea.addEventListener('change',()=>{try{this.emit({...this.config,items:JSON.parse(textarea.value)});}catch{this.error.textContent=tr('invalidJson');}});itemLabel.append(textarea);this.shadowRoot.append(itemLabel);
-    this.error=element('div','error');this.error.setAttribute('role','alert');this.shadowRoot.append(this.error);
+    this.error=element('div','error');this.error.setAttribute('role','alert');this.shadowRoot.append(this.error);this.updateVisibility();
   }
-  emit(config){try{normalizeConfig(config,this.language);this.config=config;this.error.textContent='';dispatch(this,'config-changed',{config});}catch(e){this.error.textContent=e.message;}}
+  renderField(container,field,tr){
+    const label=element('label','field',tr(field.label)),input=element(field.type==='select'?'select':'input');
+    input.dataset.configPath=field.path;input.setAttribute('data-config-path',field.path);
+    if(field.type==='checkbox')input.type='checkbox';else if(field.type!=='select')input.type=field.type;
+    if(field.options)for(const value of field.options){const option=element('option','',tr(`${field.group}.${value}`));option.value=value;input.append(option);}
+    const value=this.pathValue(this.config,field.path)??this.pathValue(this.defaults,field.path)??'';
+    if(field.type==='checkbox')input.checked=Boolean(value);else input.value=value;
+    if(field.type==='number'){
+      input.step=['main_label_font_size','item_label_font_size'].includes(field.path)?'.5':field.path==='backdrop.opacity'?'.05':'1';
+      if(['main_label_font_size','item_label_font_size'].includes(field.path)){input.min='8';input.max='40';}
+      if(field.path==='pin.length'){input.min='4';input.max='8';}
+      if(field.path.endsWith('_theme_button_width')){input.min='80';input.max='480';}
+      if(field.path.endsWith('_theme_button_height')){input.min='40';input.max='320';}
+      if(field.path==='menu_position.x'||field.path==='menu_position.y'){input.min='0';input.max='100';}
+    }
+    if(field.hint){input.title=tr(field.hint);label.title=tr(field.hint);label.append(element('span','hint',tr(field.hint)));}
+    input.addEventListener('change',()=>this.updatePath(field.path,field.type==='checkbox'?input.checked:field.type==='number'?Number(input.value):input.value));
+    label.append(input);container.append(label);this.fields.push({node:label,field});
+  }
+  renderItemsField(container,tr){
+    const label=element('label','field items-field',tr('fieldItems')),textarea=element('textarea');textarea.dataset.configPath='items';textarea.setAttribute('aria-label',tr('fieldItems'));textarea.title=tr('fieldItemsHint');label.title=tr('fieldItemsHint');label.append(element('span','hint',tr('fieldItemsHint')));
+    textarea.value=JSON.stringify(this.config.items??this.defaults.items,null,2);textarea.addEventListener('change',()=>{try{this.emit({...structuredClone(this.config),items:JSON.parse(textarea.value)});}catch(e){this.error.textContent=e instanceof SyntaxError?tr('invalidJson'):e.message;}});label.append(textarea);container.append(label);
+  }
+  updatePath(path,value){
+    const next=structuredClone(this.config),keys=path.split('.');let target=next;for(const key of keys.slice(0,-1))target=target[key]??={};target[keys.at(-1)]=value;
+    if(path==='entity'&&!value)delete next.entity;this.emit(next);
+  }
+  updateVisibility(){
+    if(!this.config)return;const mode=this.config.mode||'menu',mainStyle=this.config.main_button_style||'orbit',itemStyle=this.config.item_button_style||'orbit';
+    for(const section of this.sectionElements||[])section.details.hidden=!!section.modes&&!section.modes.includes(mode);
+    for(const {node,field} of this.fields||[]){
+      const modesVisible=!field.modes||field.modes.includes(mode),styleVisible=!field.style||this.config[field.style.path]===field.style.value||(!this.config[field.style.path]&&field.style.value===(field.style.path==='main_button_style'?mainStyle:itemStyle)),positionVisible=!field.position||this.config.menu_position?.preset==='custom';
+      node.hidden=!(modesVisible&&styleVisible&&positionVisible);
+    }
+  }
+  emit(config){
+    try{normalizeConfig(config,this.language);this.config=config;this.error.textContent='';this.updateVisibility();dispatch(this,'config-changed',{config});}
+    catch(e){if(config.mode!==this.config.mode&&['select','menu','menu-open','pin'].includes(config.mode)){this.config=config;this.updateVisibility();}this.error.textContent=e.message;}
+  }
 }
 if(globalThis.customElements){
   if(!customElements.get('orbit-menu-overlay'))customElements.define('orbit-menu-overlay',OrbitOverlay);

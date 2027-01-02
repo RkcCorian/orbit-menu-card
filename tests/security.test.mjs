@@ -124,6 +124,7 @@ const withGlobals = async (values, callback) => {
   finally { restore(); }
 };
 const flattenNodes = (node) => [node, ...(node.children || []).flatMap(flattenNodes)];
+const editorInputFor = (editor, path) => flattenNodes(editor.shadowRoot).find(node => node.dataset?.configPath === path);
 
 test('production resource has no direct network clients or dynamic imports', () => {
   for (const pattern of [
@@ -233,8 +234,8 @@ test('configured labels and localized strings are rendered as text', async () =>
     assert.equal(card.trigger.attributes.get('aria-label'), `${payload}: ${payload}`);
     assert.equal(card.label.htmlWrites, 0);
 
-    const original = TRANSLATIONS.de.editor.fieldMode;
-    TRANSLATIONS.de.editor.fieldMode = payload;
+    const original = TRANSLATIONS.de.editor.fieldOperatingMode;
+    TRANSLATIONS.de.editor.fieldOperatingMode = payload;
     try {
       const editor = new OrbitEditor();
       editor.hass = {locale: {language: 'de'}};
@@ -243,7 +244,7 @@ test('configured labels and localized strings are rendered as text', async () =>
       assert.ok(label);
       assert.equal(label.htmlWrites, 0);
     } finally {
-      TRANSLATIONS.de.editor.fieldMode = original;
+      TRANSLATIONS.de.editor.fieldOperatingMode = original;
     }
   });
 });
@@ -333,6 +334,115 @@ test('editor persists four independently configurable theme dimensions', async (
         editor.lastEvent.detail.config.item_theme_button_height
       ], [220, 110, 240, 100]);
     }
+  });
+});
+
+test('editor groups fields into localized collapsible sections and remembers expansion in memory', async () => {
+  await withGlobals({document: {createElement: tagName => new FakeElement(tagName)}}, async () => {
+    for (const [language, headings, generalCollapse, generalExpand, mainExpand] of [
+      ['en', ['General', 'Main button', 'Menu buttons', 'Menu items', 'Layout & position', 'Animations', 'Background & effects', 'PIN & alarm'], 'Collapse General', 'Expand General', 'Expand Main button'],
+      ['de', ['Allgemein', 'Hauptschaltfläche', 'Menüschaltflächen', 'Menüpunkte', 'Anordnung & Position', 'Animationen', 'Hintergrund & Effekte', 'PIN & Alarm'], 'Abschnitt Allgemein einklappen', 'Abschnitt Allgemein ausklappen', 'Abschnitt Hauptschaltfläche ausklappen']
+    ]) {
+      const editor = new OrbitEditor();
+      editor.hass = {locale: {language}};
+      editor.setConfig({mode: 'menu', items: [{name: 'Room', icon: 'mdi:home', tap_action: {action: 'none'}}]});
+      const sections = flattenNodes(editor.shadowRoot).filter(node => node.tagName === 'details');
+      assert.deepEqual(sections.map(section => section.children[0].textContent), headings);
+      assert.equal(sections[0].open, true);
+      assert.equal(sections[0].children[0].attributes.get('aria-label'), generalCollapse);
+      sections[0].open = false;
+      sections[0].listeners.get('toggle')();
+      assert.equal(editor.expandedSections.has('general'), false);
+      assert.equal(sections[0].children[0].attributes.get('aria-label'), generalExpand);
+      editor.setConfig({mode: 'menu', items: [{name: 'Room', icon: 'mdi:home', tap_action: {action: 'none'}}]});
+      assert.equal(flattenNodes(editor.shadowRoot).filter(node => node.tagName === 'details')[0].open, false);
+      assert.equal(flattenNodes(editor.shadowRoot).filter(node => node.tagName === 'details')[1].children[0].attributes.get('aria-label'), mainExpand);
+      editor.hass = {locale: {language: language === 'en' ? 'de-DE' : 'en-US'}};
+      const localizedGeneral = flattenNodes(editor.shadowRoot).filter(node => node.tagName === 'details')[0];
+      assert.equal(localizedGeneral.open, false);
+      assert.equal(localizedGeneral.children[0].attributes.get('aria-label'), translate(editor.language, 'editor.expandSection', {section: translate(editor.language, 'editor.sectionGeneral')}));
+    }
+  });
+});
+
+test('editor dynamically shows style-specific fields without discarding hidden values or unknown keys', async () => {
+  await withGlobals({document: {createElement: tagName => new FakeElement(tagName)}}, async () => {
+    const editor = new OrbitEditor();
+    editor.setConfig({mode: 'menu', main_button_style: 'orbit', item_button_style: 'orbit', button_size: 88, main_theme_button_width: 260, main_theme_button_height: 120, item_size: 76, item_theme_button_width: 240, item_theme_button_height: 110, retained: {custom: true}, items: [{name: 'Item'}]});
+    const mainStyle = editorInputFor(editor, 'main_button_style');
+    const itemStyle = editorInputFor(editor, 'item_button_style');
+    assert.equal(editorInputFor(editor, 'button_size').parentElement.hidden, false);
+    assert.equal(editorInputFor(editor, 'main_theme_button_width').parentElement.hidden, true);
+    assert.equal(editorInputFor(editor, 'item_size').parentElement.hidden, false);
+    assert.equal(editorInputFor(editor, 'item_theme_button_width').parentElement.hidden, true);
+    assert.equal(editorInputFor(editor, 'menu_position.x').parentElement.hidden, true);
+    mainStyle.value = 'theme';
+    mainStyle.listeners.get('change')();
+    itemStyle.value = 'theme';
+    itemStyle.listeners.get('change')();
+    assert.equal(editorInputFor(editor, 'button_size').parentElement.hidden, true);
+    assert.equal(editorInputFor(editor, 'main_theme_button_width').parentElement.hidden, false);
+    assert.equal(editorInputFor(editor, 'item_size').parentElement.hidden, true);
+    assert.equal(editorInputFor(editor, 'item_theme_button_width').parentElement.hidden, false);
+    assert.deepEqual([editor.config.button_size, editor.config.main_theme_button_width, editor.config.main_theme_button_height, editor.config.item_size, editor.config.item_theme_button_width, editor.config.item_theme_button_height], [88, 260, 120, 76, 240, 110]);
+    assert.deepEqual(editor.config.retained, {custom: true});
+    mainStyle.value = 'orbit';
+    mainStyle.listeners.get('change')();
+    assert.equal(editor.config.main_theme_button_width, 260);
+    assert.equal(editor.config.button_size, 88);
+    const position = editorInputFor(editor, 'menu_position.preset');
+    position.value = 'custom';
+    position.listeners.get('change')();
+    assert.equal(editorInputFor(editor, 'menu_position.x').parentElement.hidden, false);
+    editorInputFor(editor, 'menu_position.x').value = '72';
+    editorInputFor(editor, 'menu_position.x').listeners.get('change')();
+    position.value = 'center';
+    position.listeners.get('change')();
+    assert.equal(editorInputFor(editor, 'menu_position.x').parentElement.hidden, true);
+    assert.equal(editor.config.menu_position.x, 72);
+  });
+});
+
+test('editor mode changes retain mode-specific values and only show relevant sections', async () => {
+  await withGlobals({document: {createElement: tagName => new FakeElement(tagName)}}, async () => {
+    const editor = new OrbitEditor();
+    editor.setConfig({mode: 'menu', entity: 'alarm_control_panel.house', pin: {length: 6, sound: false}, items: [{name: 'Door', entity: 'lock.front', tap_action: {action: 'toggle'}}], extension_option: 'keep'});
+    const section = id => editor.sectionElements.find(entry => entry.id === id).details;
+    assert.equal(section('menu-items').hidden, false);
+    assert.equal(section('pin-alarm').hidden, true);
+    assert.equal(editorInputFor(editor, 'entity').parentElement.hidden, true);
+    editorInputFor(editor, 'mode').value = 'pin';
+    editorInputFor(editor, 'mode').listeners.get('change')();
+    assert.equal(section('pin-alarm').hidden, false);
+    assert.equal(section('menu-items').hidden, true);
+    assert.equal(editorInputFor(editor, 'pin.length').value, 6);
+    assert.equal(editorInputFor(editor, 'show_labels').parentElement.hidden, true);
+    assert.equal(editorInputFor(editor, 'item_label_font_size').parentElement.hidden, true);
+    const alarmEntity = flattenNodes(section('pin-alarm')).find(node => node.dataset?.configPath === 'entity');
+    assert.equal(alarmEntity.value, 'alarm_control_panel.house');
+    assert.equal(alarmEntity.parentElement.hidden, false);
+    assert.equal(editorInputFor(editor, 'entity').parentElement.hidden, true);
+    editorInputFor(editor, 'mode').value = 'menu';
+    editorInputFor(editor, 'mode').listeners.get('change')();
+    assert.equal(section('pin-alarm').hidden, true);
+    assert.equal(section('menu-items').hidden, false);
+    assert.equal(editor.config.pin.length, 6);
+    assert.equal(editor.config.pin.sound, false);
+    assert.equal(editor.config.items[0].tap_action.action, 'toggle');
+    assert.equal(editor.config.extension_option, 'keep');
+    editorInputFor(editor, 'mode').value = 'select';
+    const lastValidEvent = editor.lastEvent;
+    editorInputFor(editor, 'mode').listeners.get('change')();
+    assert.equal(section('menu-items').hidden, false);
+    assert.equal(editorInputFor(editor, 'selected').parentElement.hidden, false);
+    assert.equal(editorInputFor(editor, 'entity').parentElement.hidden, false);
+    assert.equal(editor.lastEvent, lastValidEvent);
+    const selectorEntity = editorInputFor(editor, 'entity');
+    selectorEntity.value = 'input_select.house';
+    selectorEntity.listeners.get('change')();
+    assert.equal(editor.lastEvent.detail.config.mode, 'select');
+    assert.equal(editor.lastEvent.detail.config.entity, 'input_select.house');
+    assert.equal(editor.lastEvent.detail.config.pin.length, 6);
   });
 });
 

@@ -105,6 +105,12 @@ main_label_font_size: 16
 item_label_font_size: 14
 ```
 
+### Visual editor
+
+The visual editor groups settings into collapsible **General**, **Main button**, **Menu buttons**, **Menu items**, **Layout & position**, **Animations**, **Background & effects**, and **PIN & alarm** sections. General is expanded initially. Section expansion is remembered only for the current editor session and is not written to YAML. The editor follows the Home Assistant language, with English fallback.
+
+Style-specific dimensions appear only for the active Orbit or Theme button style; common label and visual settings remain available. Menu items are shown for select, menu, and menu-open modes, while PIN controls appear only in PIN mode. Custom X/Y position fields appear only for the custom position preset. Hiding fields does not remove or reset their configured values, and unrelated or unknown YAML keys are preserved when the editor emits changes.
+
 `main_button_style` and `item_button_style` independently select the existing circular `orbit` appearance or a rounded rectangular `theme` appearance. Theme buttons put their icon above the label inside the button, with 8px vertical padding, a 20px icon, and an 8px top margin on the label. Theme satellites get a subtle, smooth, theme-colored hover highlight on mouse/hover-capable devices; keyboard focus remains visible, and reduced-motion preferences disable the transition. Configured dimensions use border-box sizing without scale transforms. A button can become narrower to fit its card or viewport, but its configured height remains fixed. Buttons use Home Assistant theme variables for the background, radius, border, shadow, icon color, and typography (`--ha-card-background`, `--ha-card-border-radius`, `--ha-card-border-width`, `--ha-card-box-shadow`, `--icon-color`, `--card-primary-font-size`, and `--card-primary-font-weight`). CSS fallbacks are used when a theme does not define a variable. Explicit label font size options override the theme typography size; when omitted, theme buttons use the theme's primary font size. The `main_label_position` option is retained; in theme style the label remains inside the button, and `bottom` centers that complete button in the card.
 
 ```yaml
