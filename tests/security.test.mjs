@@ -535,6 +535,15 @@ test('main and satellite theme labels use one 8px margin with no flex gap', asyn
   });
 });
 
+test('theme labels use reference normal line-height while Orbit labels stay unchanged', () => {
+  const labelCss = source.match(/const themeLabelCss=`([^`]*)`;/)?.[1];
+  assert.equal(labelCss, '.card.main-theme .button-name,.items .item.theme-button .label{line-height:normal}');
+  assert.match(source, /element\('style','',cardCss\+themeLabelCss\)/);
+  assert.match(source, /element\('style','',overlayCss\+themeLabelCss\)/);
+  assert.match(source, /\.name\{[^}]*line-height:1\.25/);
+  assert.match(source, /\.label\{[^}]*line-height:1\.25/);
+});
+
 test('satellite font size and multiline label measurements feed the radial layout', async () => {
   await withGlobals({
     document: {createElement: tagName => new FakeElement(tagName)},
