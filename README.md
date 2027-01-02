@@ -77,6 +77,10 @@ For repeated actions use `mode: menu-open` with the same `items` format. All thr
 | `main_label_position` | `right` | `right`, `bottom` |
 | `main_button_style` | `orbit` | `orbit`, `theme` |
 | `item_button_style` | `orbit` | `orbit`, `theme` |
+| `main_theme_button_width` | 180 | 80–480 px; theme style only |
+| `main_theme_button_height` | 90 | 40–320 px; theme style only |
+| `item_theme_button_width` | 180 | 80–480 px; theme style only |
+| `item_theme_button_height` | 90 | 40–320 px; theme style only |
 | `main_label_font_size` | 18 | 8–40 px |
 | `item_label_font_size` | 17 | 8–40 px |
 | `layout` | `auto` | `auto`, `circle`, `fan`, `arc` |
@@ -106,12 +110,16 @@ item_label_font_size: 14
 ```yaml
 main_button_style: theme
 item_button_style: theme
+main_theme_button_width: 180
+main_theme_button_height: 90
+item_theme_button_width: 180
+item_theme_button_height: 90
 main_label_position: bottom
 main_label_font_size: 20
 item_label_font_size: 16
 ```
 
-Theme button dimensions respond to their content and available viewport space. The radial layout measures rectangular button bounds and increases spacing to avoid collisions; unusually long labels or many large buttons can still exceed the available space, in which case reduce button sizes, label sizes, or item count. `show_labels: false` continues to hide satellite labels.
+The four `*_theme_button_width` and `*_theme_button_height` settings control the actual rectangular button bounds, independently for the main and satellite buttons. They apply only to `theme` style; the Orbit style continues using `button_size` and `item_size`. Widths are limited to 80–480px and heights to 40–320px. The radial layout uses the configured rectangular bounds for viewport checks and collision avoidance. Set enough height for the chosen label font and any multiline text; very long labels or many large buttons may require reducing dimensions or item count. `show_labels: false` continues to hide satellite labels.
 
 Right layout:
 ```yaml
